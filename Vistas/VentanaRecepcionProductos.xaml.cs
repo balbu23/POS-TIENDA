@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using MiPOS.Datos;
 using MiPOS.Modelos;
 using MiPOS.Servicios;
@@ -20,6 +21,7 @@ namespace MiPOS.Vistas
         private readonly RepositorioMovimientosInventario _repoMovimientos = new();
 
         private readonly ObservableCollection<RenglonTicketCompra> _ticketActual = new();
+        private bool _registrandoCompra;
         private List<Producto> _catalogoProductos = new();
         private Producto? _productoEscaneadoCompra;
         private bool _actualizandoSugerencias;
@@ -32,63 +34,118 @@ namespace MiPOS.Vistas
             GridTicketCompra.ItemsSource = _ticketActual;
             TxtFechaRecepcionHeader.Text = DateTime.Now.ToString("dd/MM/yyyy");
 
+            SincronizacionPosService.ProveedoresActualizados += OnProveedoresActualizadosGlobal;
+            SincronizacionPosService.InventarioActualizado += OnInventarioActualizadoGlobal;
+            CatalogoEnvasesService.EnvasesActualizados += OnEnvasesActualizadosGlobal;
+
+            Closed += (_, _) =>
+            {
+                SincronizacionPosService.ProveedoresActualizados -= OnProveedoresActualizadosGlobal;
+                SincronizacionPosService.InventarioActualizado -= OnInventarioActualizadoGlobal;
+                CatalogoEnvasesService.EnvasesActualizados -= OnEnvasesActualizadosGlobal;
+            };
+
             CargarProveedores();
             CargarProductos();
+            RecargarComboEnvasesNuevoProducto();
+            RefrescarTicketsCompra();
 
-            MostrarVistaCompra();
+            MostrarVista("Compra");
             TxtBuscarSkuCompra.Focus();
         }
 
+        private void OnProveedoresActualizadosGlobal() => Dispatcher.Invoke(CargarProveedores);
+        private void OnInventarioActualizadoGlobal() => Dispatcher.Invoke(() =>
+        {
+            CargarProductos();
+            RefrescarTicketsCompra();
+        });
+        private void OnEnvasesActualizadosGlobal() => Dispatcher.Invoke(RecargarComboEnvasesNuevoProducto);
+
         // =========================================================================
-        // NAVEGACIÓN ENTRE PESTAÑAS (REGISTRAR COMPRA / REGISTRAR NUEVO PRODUCTO)
+        // NAVEGACIÓN ENTRE PESTAÑAS
         // =========================================================================
         private void BtnTabCompra_Click(object sender, RoutedEventArgs e)
         {
-            MostrarVistaCompra();
+            MostrarVista("Compra");
             TxtBuscarSkuCompra.Focus();
         }
 
         private void BtnTabNuevoProducto_Click(object sender, RoutedEventArgs e)
         {
-            MostrarVistaNuevoProducto();
+            MostrarVista("Nuevo");
             TxtNuevoSku.Focus();
         }
 
-        private void MostrarVistaCompra()
+        private void BtnTabTicketsCompra_Click(object sender, RoutedEventArgs e)
         {
-            PanelVistaCompra.Visibility = Visibility.Visible;
-            PanelVistaNuevoProducto.Visibility = Visibility.Collapsed;
-            BtnTabCompra.Style = (Style)FindResource("BotonTabActivo");
-            BtnTabNuevoProducto.Style = (Style)FindResource("BotonTabInactivo");
+            RefrescarTicketsCompra();
+            MostrarVista("Tickets");
+            TxtBuscarTicketCompra.Focus();
         }
 
-        private void MostrarVistaNuevoProducto()
+        private void MostrarVista(string vista)
         {
-            PanelVistaCompra.Visibility = Visibility.Collapsed;
-            PanelVistaNuevoProducto.Visibility = Visibility.Visible;
-            BtnTabCompra.Style = (Style)FindResource("BotonTabInactivo");
-            BtnTabNuevoProducto.Style = (Style)FindResource("BotonTabActivo");
+            PanelVistaCompra.Visibility = vista == "Compra" ? Visibility.Visible : Visibility.Collapsed;
+            PanelVistaNuevoProducto.Visibility = vista == "Nuevo" ? Visibility.Visible : Visibility.Collapsed;
+            PanelVistaTicketsCompra.Visibility = vista == "Tickets" ? Visibility.Visible : Visibility.Collapsed;
+
+            BtnTabCompra.Style = (Style)FindResource(vista == "Compra" ? "BotonTabActivo" : "BotonTabInactivo");
+            BtnTabNuevoProducto.Style = (Style)FindResource(vista == "Nuevo" ? "BotonTabActivo" : "BotonTabInactivo");
+            BtnTabTicketsCompra.Style = (Style)FindResource(vista == "Tickets" ? "BotonTabActivo" : "BotonTabInactivo");
         }
 
         private void CargarProveedores()
         {
-            var proveedores = new[]
+            var activos = SincronizacionPosService.ObtenerProveedoresActivos();
+
+            var listaCompra = activos.Select(p => new OpcionProveedor
             {
-                new OpcionProveedor { Id = 0, Nombre = "Sin proveedor" },
-                new OpcionProveedor { Id = 1, Nombre = "Proveedor General" }
-            };
+                Id = p.Id,
+                Nombre = p.Empresa
+            }).ToList();
 
-            CboProveedorProducto.ItemsSource = proveedores;
-            CboProveedorProducto.SelectedIndex = 0;
+            if (listaCompra.Count == 0)
+                listaCompra.Add(new OpcionProveedor { Id = 1, Nombre = "Proveedor General" });
 
-            CboProveedorCompra.ItemsSource = proveedores.Where(p => p.Id != 0).ToList();
-            if (CboProveedorCompra.Items.Count > 0)
+            int? selCompra = CboProveedorCompra.SelectedValue as int?;
+            CboProveedorCompra.ItemsSource = listaCompra;
+            if (selCompra.HasValue && listaCompra.Any(x => x.Id == selCompra.Value))
+                CboProveedorCompra.SelectedValue = selCompra.Value;
+            else
                 CboProveedorCompra.SelectedIndex = 0;
+
+            var listaProducto = new List<OpcionProveedor>
+            {
+                new() { Id = 0, Nombre = "Sin proveedor" }
+            };
+            listaProducto.AddRange(listaCompra);
+
+            CboProveedorProducto.ItemsSource = listaProducto;
+            CboProveedorProducto.SelectedIndex = 0;
         }
 
         private void CargarProductos()
         {
             _catalogoProductos = _repoProductos.Buscar("")?.ToList() ?? new List<Producto>();
+        }
+
+        private void RecargarComboEnvasesNuevoProducto()
+        {
+            if (CboTipoEnvase == null) return;
+            var activos = CatalogoEnvasesService.ObtenerActivos();
+            CboTipoEnvase.ItemsSource = activos;
+            if (activos.Count > 0)
+            {
+                CboTipoEnvase.SelectedIndex = 0;
+                TxtImporteEnvase.Text = activos[0].PrecioDeposito.ToString("0.00", CultureInfo.InvariantCulture);
+            }
+        }
+
+        private void CboTipoEnvase_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (CboTipoEnvase?.SelectedItem is ItemEnvaseRetornable env)
+                TxtImporteEnvase.Text = env.PrecioDeposito.ToString("0.00", CultureInfo.InvariantCulture);
         }
 
         private static bool LeerDecimal(string? texto, out decimal valor)
@@ -159,7 +216,6 @@ namespace MiPOS.Vistas
             string consulta = TxtBuscarSkuCompra.Text.Trim();
             if (string.IsNullOrWhiteSpace(consulta)) return;
 
-            // 1. Prioriza coincidencia exacta por código de barras / SKU (lector de barras)
             var prod = _catalogoProductos.FirstOrDefault(p =>
                            string.Equals(p.CodigoBarras, consulta, StringComparison.OrdinalIgnoreCase))
                        ?? _repoProductos.ObtenerPorCodigo(consulta)
@@ -172,7 +228,7 @@ namespace MiPOS.Vistas
                 TxtCompraNombreProd.Text = string.Empty;
                 TxtCompraPrecioCompra.Text = "0.00";
                 TxtCompraPrecioVenta.Text = "$0.00";
-                MessageBox.Show($"No se encontró ningún producto con '{consulta}'.", "Compra", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show($"No se encontró ningún producto activo con '{consulta}'.", "Compra", MessageBoxButton.OK, MessageBoxImage.Warning);
                 TxtBuscarSkuCompra.SelectAll();
                 return;
             }
@@ -277,7 +333,6 @@ namespace MiPOS.Vistas
 
             ActualizarTotalTicket();
 
-            // Limpiar captura y devolver foco inmediato al SKU para escaneo continuo
             _productoEscaneadoCompra = null;
             TxtBuscarSkuCompra.Clear();
             TxtCompraNombreProd.Clear();
@@ -342,6 +397,23 @@ namespace MiPOS.Vistas
 
         private void BtnGenerarTicket_Click(object sender, RoutedEventArgs e)
         {
+            if (_registrandoCompra) return;
+
+            _registrandoCompra = true;
+            if (sender is Button botonEnProceso) botonEnProceso.IsEnabled = false;
+            try
+            {
+                RegistrarTicketCompra();
+            }
+            finally
+            {
+                _registrandoCompra = false;
+                if (sender is Button botonRestaurar) botonRestaurar.IsEnabled = true;
+            }
+        }
+
+        private void RegistrarTicketCompra()
+        {
             if (_ticketActual.Count == 0)
             {
                 MessageBox.Show("Agrega al menos un producto al ticket antes de generarlo.", "Ticket de compra", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -355,7 +427,7 @@ namespace MiPOS.Vistas
             }
 
             bool conFolio = ChkConFolio.IsChecked == true;
-            string folio = conFolio ? TxtFolioCompra.Text.Trim() : "SIN FOLIO";
+            string folio = conFolio ? TxtFolioCompra.Text.Trim() : $"COMP-{DateTime.Now:yyyyMMdd-HHmmss}";
             if (conFolio && string.IsNullOrWhiteSpace(folio))
             {
                 MessageBox.Show("Ingresa el folio de la compra o desmarca 'Compra con folio / factura'.", "Ticket de compra", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -363,52 +435,58 @@ namespace MiPOS.Vistas
                 return;
             }
 
-            string proveedor = (CboProveedorCompra.SelectedItem as OpcionProveedor)?.Nombre ?? "Proveedor General";
+            var provSel = CboProveedorCompra.SelectedItem as OpcionProveedor
+                          ?? new OpcionProveedor { Id = 1, Nombre = "Proveedor General" };
             int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
 
-            foreach (var item in _ticketActual)
+            var partidas = _ticketActual.Select(x => new ItemCompraRecepcion
             {
-                var resMov = _repoMovimientos.RegistrarIngresoMercancia(
-                    productoId: item.ProductoId,
-                    cantidad: item.Cantidad,
-                    costoUnitario: item.PrecioCompra,
-                    usuarioId: usuarioId,
-                    referenciaDocumento: folio,
-                    proveedorNombre: proveedor,
-                    codigoLote: string.Empty,
-                    fechaCaducidad: null);
+                ProductoId = x.ProductoId,
+                Codigo = x.Sku,
+                NombreProducto = x.Nombre,
+                Cantidad = x.Cantidad,
+                PrecioCompra = x.PrecioCompra
+            }).ToList();
 
-                if (!resMov.Exitoso)
-                {
-                    MessageBox.Show($"Error al ingresar '{item.Nombre}': {resMov.Mensaje}", "Ticket de compra", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
+            var res = SincronizacionPosService.RegistrarTicketCompra(
+                proveedorId: provSel.Id,
+                proveedorNombre: provSel.Nombre,
+                folioTicket: folio,
+                partidas: partidas,
+                usuarioId: usuarioId);
 
-                if (item.ActualizarCostoBase)
+            if (!res.Exitoso)
+            {
+                MessageBox.Show(res.Mensaje, "Error al registrar compra", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            // Si se pidió actualizar costo base explícitamente
+            foreach (var item in _ticketActual.Where(x => x.ActualizarCostoBase))
+            {
+                var prodCat = _catalogoProductos.FirstOrDefault(p => p.Id == item.ProductoId);
+                if (prodCat != null)
                 {
-                    var prodCat = _catalogoProductos.FirstOrDefault(p => p.Id == item.ProductoId);
-                    if (prodCat != null) prodCat.CostoPromedio = item.PrecioCompra;
+                    prodCat.CostoPromedio = item.PrecioCompra;
+                    _repoProductos.ActualizarProducto(prodCat);
                 }
             }
 
             decimal totalTicket = _ticketActual.Sum(x => x.Importe);
             string resumenTicket =
-                $"TICKET DE COMPRA GENERADO\n" +
+                $"TICKET DE COMPRA REGISTRADO\n\n" +
                 $"Folio: {folio}\n" +
-                $"Proveedor: {proveedor}\n" +
+                $"Proveedor: {provSel.Nombre}\n" +
                 $"Fecha: {DateTime.Now:dd/MM/yyyy HH:mm}\n" +
                 $"Artículos: {_ticketActual.Count}\n" +
-                $"Total: {totalTicket:C2}";
+                $"Total cargado a proveedor: {totalTicket:C2}";
 
-            // Conectar aquí el guardado del encabezado del comprobante si tu módulo
-            // de Reportes > Compras a Proveedores consulta una tabla dedicada de compras.
-            _ = _repoMovimientos;
-
-            MessageBox.Show(resumenTicket, "Ticket de compra", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(resumenTicket, "Compra registrada", MessageBoxButton.OK, MessageBoxImage.Information);
 
             _ticketActual.Clear();
             ActualizarTotalTicket();
             CargarProductos();
+            RefrescarTicketsCompra();
             TxtBuscarSkuCompra.Focus();
         }
 
@@ -445,7 +523,7 @@ namespace MiPOS.Vistas
         private void BtnIrARegistrarCompra_Click(object sender, RoutedEventArgs e)
         {
             string sku = TxtNuevoSku.Text.Trim();
-            MostrarVistaCompra();
+            MostrarVista("Compra");
             if (!string.IsNullOrEmpty(sku))
             {
                 TxtBuscarSkuCompra.Text = sku;
@@ -466,9 +544,8 @@ namespace MiPOS.Vistas
                 ? "SKU / Código de barras (opcional a granel):"
                 : "SKU / Código de barras:";
 
-            CboUnidadMedida.SelectedIndex = esGranel ? 1 : 0; // KG o PZA
+            CboUnidadMedida.SelectedIndex = esGranel ? 1 : 0;
 
-            // Ocultar opción de envase retornable si es producto a granel
             BorderEnvaseRetornable.Visibility = esGranel ? Visibility.Collapsed : Visibility.Visible;
             if (esGranel)
                 ChkLlevaEnvase.IsChecked = false;
@@ -573,11 +650,6 @@ namespace MiPOS.Vistas
 
             string unidad = (CboUnidadMedida.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? (esGranel ? "KG" : "PZA");
             DateTime? caducidad = DpCaducidad.SelectedDate;
-            bool llevaEnvase = !esGranel && ChkLlevaEnvase.IsChecked == true;
-            string? tipoEnvase = llevaEnvase
-                ? (CboTipoEnvase.SelectedItem as ComboBoxItem)?.Content?.ToString()
-                : null;
-            _ = LeerDecimal(TxtImporteEnvase.Text, out decimal importeEnvase);
 
             var nuevo = new Producto
             {
@@ -598,8 +670,7 @@ namespace MiPOS.Vistas
 
             if (res.Exitoso)
             {
-                _ = tipoEnvase;
-                _ = importeEnvase;
+                SincronizacionPosService.CambiarEstadoProducto(res.ProductoId, true);
                 LimpiarFormularioNuevoProducto();
                 CargarProductos();
                 TxtNuevoSku.Focus();
@@ -632,9 +703,152 @@ namespace MiPOS.Vistas
             TxtMargenGanancia.Text = "$0.00 (0.00%)";
 
             ChkLlevaEnvase.IsChecked = false;
-            CboTipoEnvase.SelectedIndex = 0;
-            TxtImporteEnvase.Text = "0.00";
+            RecargarComboEnvasesNuevoProducto();
             ActualizarEtiquetasPreciosGranel();
+        }
+
+        // =========================================================================
+        // VISTA 3: TICKETS DE COMPRA / CANCELACIÓN (ADMIN)
+        // =========================================================================
+        private void RefrescarTicketsCompra()
+        {
+            if (GridTicketsCompra == null) return;
+
+            var activos = SincronizacionPosService.ObtenerTicketsCompraActivos();
+            string q = (TxtBuscarTicketCompra?.Text ?? string.Empty).Trim();
+
+            var filtrados = string.IsNullOrWhiteSpace(q)
+                ? activos
+                : activos.Where(t =>
+                    t.Folio.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    t.ProveedorNombre.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    t.Partidas.Any(p => p.NombreProducto.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
+
+            GridTicketsCompra.ItemsSource = filtrados;
+            if (filtrados.Count > 0)
+            {
+                GridTicketsCompra.SelectedIndex = 0;
+            }
+            else
+            {
+                GridDetalleTicketCompra.ItemsSource = null;
+                TxtTituloDetalleTicketCompra.Text = "Detalle del Ticket Seleccionado";
+                TxtSubtituloDetalleTicketCompra.Text = "No hay tickets de compra activos.";
+            }
+        }
+
+        private void TxtBuscarTicketCompra_TextChanged(object sender, TextChangedEventArgs e) => RefrescarTicketsCompra();
+        private void BtnRefrescarTicketsCompra_Click(object sender, RoutedEventArgs e) => RefrescarTicketsCompra();
+
+        private void GridTicketsCompra_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (GridTicketsCompra.SelectedItem is not TicketCompraRegistro ticket)
+                return;
+
+            TxtTituloDetalleTicketCompra.Text = $"Ticket {ticket.Folio}  •  {ticket.Total:C2}";
+            TxtSubtituloDetalleTicketCompra.Text = $"Proveedor: {ticket.ProveedorNombre}  •  Fecha: {ticket.Fecha:dd/MM/yyyy HH:mm}";
+            GridDetalleTicketCompra.ItemsSource = ticket.Partidas;
+        }
+
+        private void BtnCancelarTicketCompraFila_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement { DataContext: TicketCompraRegistro ticket })
+                return;
+
+            if (!AutorizacionAdminService.SolicitarAutorizacion(this,
+                    $"Autoriza cancelar el ticket de compra '{ticket.Folio}' ({ticket.Total:C2}) de {ticket.ProveedorNombre}."))
+                return;
+
+            string motivo = SolicitarMotivoCancelacionCompra(ticket.Folio);
+            if (string.IsNullOrWhiteSpace(motivo))
+                return;
+
+            if (SincronizacionPosService.CancelarTicketCompra(ticket.Folio, motivo, out string mensaje))
+            {
+                MessageBox.Show(mensaje, "Ticket de compra cancelado", MessageBoxButton.OK, MessageBoxImage.Information);
+                CargarProductos();
+                RefrescarTicketsCompra();
+            }
+            else
+            {
+                MessageBox.Show(mensaje, "No se pudo cancelar", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private string SolicitarMotivoCancelacionCompra(string folio)
+        {
+            var dlg = new Window
+            {
+                Title = "Motivo de Cancelación de Compra",
+                Width = 420,
+                SizeToContent = SizeToContent.Height,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                ResizeMode = ResizeMode.NoResize,
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F1F5F1")),
+                FontFamily = FontFamily
+            };
+
+            var root = new StackPanel { Margin = new Thickness(20) };
+            root.Children.Add(new TextBlock
+            {
+                Text = $"Cancelar Ticket {folio}",
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#9E2F2F"))
+            });
+            root.Children.Add(new TextBlock
+            {
+                Text = "Se revertirá el stock ingresado y los artículos pasarán en rojo a Catálogo -> Cancelados. Indica el motivo:",
+                FontSize = 12,
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#143628")),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 12)
+            });
+
+            var txtMotivo = new TextBox
+            {
+                Height = 36,
+                Padding = new Thickness(8, 4, 8, 4),
+                FontSize = 13,
+                Text = "Error de captura en recepción",
+                Margin = new Thickness(0, 0, 0, 16)
+            };
+            root.Children.Add(txtMotivo);
+
+            var botones = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var btnCancelar = new Button { Content = "Volver", Width = 95, Height = 34, Margin = new Thickness(0, 0, 8, 0), Cursor = Cursors.Hand };
+            var btnOk = new Button
+            {
+                Content = "Confirmar Cancelación",
+                Width = 160,
+                Height = 34,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White,
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B93838")),
+                Cursor = Cursors.Hand
+            };
+
+            string resultado = string.Empty;
+            btnCancelar.Click += (_, _) => dlg.DialogResult = false;
+            btnOk.Click += (_, _) =>
+            {
+                if (string.IsNullOrWhiteSpace(txtMotivo.Text))
+                {
+                    MessageBox.Show("Escribe un motivo para la cancelación.", "Validación", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                resultado = txtMotivo.Text.Trim();
+                dlg.DialogResult = true;
+            };
+
+            botones.Children.Add(btnCancelar);
+            botones.Children.Add(btnOk);
+            root.Children.Add(botones);
+            dlg.Content = root;
+            dlg.Loaded += (_, _) => { txtMotivo.Focus(); txtMotivo.SelectAll(); };
+
+            return dlg.ShowDialog() == true ? resultado : string.Empty;
         }
 
         private void BtnCerrar_Click(object sender, RoutedEventArgs e) => Close();

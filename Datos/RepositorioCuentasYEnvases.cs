@@ -10,12 +10,17 @@ namespace MiPOS.Datos
     {
         // --- PROVEEDORES ---
 
-        public List<Proveedor> ObtenerProveedores()
+        public List<Proveedor> ObtenerProveedores(bool incluirInactivos = false)
         {
             var lista = new List<Proveedor>();
             using var conexion = ConexionBD.ObtenerConexion();
             using var cmd = conexion.CreateCommand();
-            cmd.CommandText = "SELECT Id, Empresa, Nombre, Telefono, SaldoPendiente, Activo FROM Proveedores WHERE Activo = 1 ORDER BY Empresa;";
+            cmd.CommandText = @"
+                SELECT Id, Empresa, Nombre, Telefono, SaldoPendiente, Activo
+                FROM Proveedores
+                WHERE @incluirInactivos = 1 OR Activo = 1
+                ORDER BY Activo DESC, Empresa;";
+            cmd.Parameters.AddWithValue("@incluirInactivos", incluirInactivos ? 1 : 0);
 
             using var lector = cmd.ExecuteReader();
             while (lector.Read())
@@ -31,6 +36,18 @@ namespace MiPOS.Datos
                 });
             }
             return lista;
+        }
+
+        public (bool Exitoso, string Mensaje) CambiarEstadoProveedor(int proveedorId, bool activo)
+        {
+            using var conexion = ConexionBD.ObtenerConexion();
+            using var cmd = conexion.CreateCommand();
+            cmd.CommandText = "UPDATE Proveedores SET Activo = @activo WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("@activo", activo ? 1 : 0);
+            cmd.Parameters.AddWithValue("@id", proveedorId);
+            return cmd.ExecuteNonQuery() == 1
+                ? (true, "Estado del proveedor actualizado.")
+                : (false, "No se encontró el proveedor.");
         }
 
      public (bool Exitoso, string Mensaje) CrearProveedor(string empresa, string nombre, string? telefono, decimal saldoInicial = 0)
@@ -62,6 +79,70 @@ namespace MiPOS.Datos
             }
         }
 
+        public (bool Exitoso, string Mensaje) ActualizarProveedor(Proveedor proveedor)
+        {
+            if (proveedor.Id <= 0 || string.IsNullOrWhiteSpace(proveedor.Empresa))
+                return (false, "Selecciona un proveedor válido e indica la empresa.");
+
+            try
+            {
+                using var conexion = ConexionBD.ObtenerConexion();
+                using var cmd = conexion.CreateCommand();
+                cmd.CommandText = @"
+                    UPDATE Proveedores
+                    SET Empresa = @empresa, Nombre = @nombre, Telefono = @telefono
+                    WHERE Id = @id;";
+                cmd.Parameters.AddWithValue("@empresa", proveedor.Empresa.Trim());
+                cmd.Parameters.AddWithValue("@nombre", (proveedor.Nombre ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("@telefono", string.IsNullOrWhiteSpace(proveedor.Telefono)
+                    ? DBNull.Value
+                    : proveedor.Telefono.Trim());
+                cmd.Parameters.AddWithValue("@id", proveedor.Id);
+
+                return cmd.ExecuteNonQuery() == 1
+                    ? (true, "Proveedor actualizado correctamente.")
+                    : (false, "No se encontró el proveedor.");
+            }
+            catch (SqliteException ex)
+            {
+                return (false, $"Error al actualizar proveedor: {ex.Message}");
+            }
+        }
+
+        public (bool Exitoso, string Mensaje) AumentarSaldoPendienteProveedor(int proveedorId, decimal monto)
+        {
+            if (proveedorId <= 0 || monto <= 0m)
+                return (false, "El proveedor y el importe de la compra deben ser válidos.");
+
+            using var conexion = ConexionBD.ObtenerConexion();
+            using var cmd = conexion.CreateCommand();
+            cmd.CommandText = @"
+                UPDATE Proveedores
+                SET SaldoPendiente = SaldoPendiente + @monto
+                WHERE Id = @id AND Activo = 1;";
+            cmd.Parameters.AddWithValue("@monto", Convert.ToDouble(monto));
+            cmd.Parameters.AddWithValue("@id", proveedorId);
+
+            return cmd.ExecuteNonQuery() == 1
+                ? (true, "Saldo del proveedor actualizado.")
+                : (false, "El proveedor no existe o está inactivo.");
+        }
+
+        public (bool Exitoso, string Mensaje) EstablecerSaldoPendienteProveedor(int proveedorId, decimal saldo)
+        {
+            if (proveedorId <= 0 || saldo < 0m)
+                return (false, "El proveedor y el saldo deben ser válidos.");
+
+            using var conexion = ConexionBD.ObtenerConexion();
+            using var cmd = conexion.CreateCommand();
+            cmd.CommandText = "UPDATE Proveedores SET SaldoPendiente = @saldo WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("@saldo", Convert.ToDouble(saldo));
+            cmd.Parameters.AddWithValue("@id", proveedorId);
+            return cmd.ExecuteNonQuery() == 1
+                ? (true, "Saldo del proveedor sincronizado.")
+                : (false, "No se encontró el proveedor.");
+        }
+
         public (bool Exitoso, string Mensaje, string? Folio) RegistrarAbonoProveedor(
             int proveedorId,
             decimal monto,
@@ -78,7 +159,7 @@ namespace MiPOS.Datos
             {
                 using var cmdSaldo = conexion.CreateCommand();
                 cmdSaldo.Transaction = tx;
-                cmdSaldo.CommandText = "SELECT SaldoPendiente FROM Proveedores WHERE Id = @id AND Activo = 1;";
+                cmdSaldo.CommandText = "SELECT SaldoPendiente FROM Proveedores WHERE Id = @id;";
                 cmdSaldo.Parameters.AddWithValue("@id", proveedorId);
                 var objSaldo = cmdSaldo.ExecuteScalar();
 
@@ -130,12 +211,17 @@ namespace MiPOS.Datos
 
         // --- CLIENTES (CUENTA CORRIENTE / FIADO) ---
 
-        public List<Cliente> ObtenerClientes()
+        public List<Cliente> ObtenerClientes(bool incluirInactivos = false)
         {
             var lista = new List<Cliente>();
             using var conexion = ConexionBD.ObtenerConexion();
             using var cmd = conexion.CreateCommand();
-            cmd.CommandText = "SELECT Id, Nombre, Telefono, LimiteCredito, SaldoActual, Activo FROM Clientes WHERE Activo = 1 ORDER BY Nombre;";
+            cmd.CommandText = @"
+                SELECT Id, Nombre, Telefono, LimiteCredito, SaldoActual, Activo
+                FROM Clientes
+                WHERE @incluirInactivos = 1 OR Activo = 1
+                ORDER BY Activo DESC, Nombre;";
+            cmd.Parameters.AddWithValue("@incluirInactivos", incluirInactivos ? 1 : 0);
 
             using var lector = cmd.ExecuteReader();
             while (lector.Read())
@@ -151,6 +237,18 @@ namespace MiPOS.Datos
                 });
             }
             return lista;
+        }
+
+        public (bool Exitoso, string Mensaje) CambiarEstadoCliente(int clienteId, bool activo)
+        {
+            using var conexion = ConexionBD.ObtenerConexion();
+            using var cmd = conexion.CreateCommand();
+            cmd.CommandText = "UPDATE Clientes SET Activo = @activo WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("@activo", activo ? 1 : 0);
+            cmd.Parameters.AddWithValue("@id", clienteId);
+            return cmd.ExecuteNonQuery() == 1
+                ? (true, "Estado del cliente actualizado.")
+                : (false, "No se encontró el cliente.");
         }
 
       public (bool Exitoso, string Mensaje) CrearCliente(string nombre, string? telefono, decimal limiteCredito)
@@ -180,6 +278,39 @@ namespace MiPOS.Datos
                 return (false, $"Error al guardar cliente: {ex.Message}");
             }
         }
+
+        public (bool Exitoso, string Mensaje) ActualizarCliente(Cliente cliente)
+        {
+            if (cliente.Id <= 0 || string.IsNullOrWhiteSpace(cliente.Nombre))
+                return (false, "Selecciona un cliente válido e indica su nombre.");
+            if (cliente.LimiteCredito < 0m)
+                return (false, "El límite de crédito no puede ser negativo.");
+
+            try
+            {
+                using var conexion = ConexionBD.ObtenerConexion();
+                using var cmd = conexion.CreateCommand();
+                cmd.CommandText = @"
+                    UPDATE Clientes
+                    SET Nombre = @nombre, Telefono = @telefono, LimiteCredito = @limite
+                    WHERE Id = @id;";
+                cmd.Parameters.AddWithValue("@nombre", cliente.Nombre.Trim());
+                cmd.Parameters.AddWithValue("@telefono", string.IsNullOrWhiteSpace(cliente.Telefono)
+                    ? DBNull.Value
+                    : cliente.Telefono.Trim());
+                cmd.Parameters.AddWithValue("@limite", Convert.ToDouble(cliente.LimiteCredito));
+                cmd.Parameters.AddWithValue("@id", cliente.Id);
+
+                return cmd.ExecuteNonQuery() == 1
+                    ? (true, "Cliente actualizado correctamente.")
+                    : (false, "No se encontró el cliente.");
+            }
+            catch (SqliteException ex)
+            {
+                return (false, $"Error al actualizar cliente: {ex.Message}");
+            }
+        }
+
         public (bool Exitoso, string Mensaje) RegistrarMovimientoCliente(
             int clienteId,
             string tipoMovimiento, // "Cargo" o "Abono"
@@ -200,8 +331,12 @@ namespace MiPOS.Datos
             {
                 using var cmdCli = conexion.CreateCommand();
                 cmdCli.Transaction = tx;
-                cmdCli.CommandText = "SELECT LimiteCredito, SaldoActual FROM Clientes WHERE Id = @id AND Activo = 1;";
+                cmdCli.CommandText = @"
+                    SELECT LimiteCredito, SaldoActual
+                    FROM Clientes
+                    WHERE Id = @id AND (@tipo = 'Abono' OR Activo = 1);";
                 cmdCli.Parameters.AddWithValue("@id", clienteId);
+                cmdCli.Parameters.AddWithValue("@tipo", tipoMovimiento);
 
                 using var lector = cmdCli.ExecuteReader();
                 if (!lector.Read())

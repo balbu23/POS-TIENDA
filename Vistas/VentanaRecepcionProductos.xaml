@@ -185,7 +185,7 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6">
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -251,7 +251,7 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- BARRA SUPERIOR CON NAVEGACIÓN POR PESTAÑAS (CONSISTENTE CON HERRAMIENTAS POS) -->
+        <!-- BARRA SUPERIOR CON NAVEGACIÓN POR PESTAÑAS -->
         <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="18,10">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
@@ -260,6 +260,7 @@
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="BtnTabCompra" Content="Registrar Compra" Style="{StaticResource BotonTabActivo}" Click="BtnTabCompra_Click"/>
                             <Button x:Name="BtnTabNuevoProducto" Content="Registrar Nuevo Producto" Style="{StaticResource BotonTabInactivo}" Margin="6,0,0,0" Click="BtnTabNuevoProducto_Click"/>
+                            <Button x:Name="BtnTabTicketsCompra" Content="Tickets / Cancelar Compra" Style="{StaticResource BotonTabInactivo}" Margin="6,0,0,0" Click="BtnTabTicketsCompra_Click"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -284,7 +285,7 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Encabezado del ticket (fila horizontal amplia) -->
+                <!-- Encabezado del ticket -->
                 <Border Grid.Row="0" Background="#E6EFE8" BorderBrush="#C4D6C7" BorderThickness="1" CornerRadius="11" Padding="14,10">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -301,7 +302,6 @@
                             <TextBlock Text="Escanea o busca productos para sumar existencias al almacén." FontSize="12" Foreground="#4B6659"/>
                         </StackPanel>
 
-                        <!-- Checkbox Compra con folio / factura + campo -->
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
                             <CheckBox x:Name="ChkConFolio" Content="Compra con folio / factura"
                                       FontSize="12.5" FontWeight="SemiBold" Foreground="#143628" Margin="0,0,0,4"
@@ -310,9 +310,9 @@
                                      Tag="Ingresa número de folio o factura..."/>
                         </StackPanel>
 
-                        <!-- Selector Proveedor -->
+                        <!-- Selector Proveedor Activo -->
                         <StackPanel Grid.Column="4" VerticalAlignment="Center">
-                            <TextBlock Text="Proveedor de la compra:" Style="{StaticResource EtiquetaCampo}"/>
+                            <TextBlock Text="Proveedor activo de la compra:" Style="{StaticResource EtiquetaCampo}"/>
                             <ComboBox x:Name="CboProveedorCompra" Height="36" FontSize="13"
                                       DisplayMemberPath="Nombre" SelectedValuePath="Id"/>
                         </StackPanel>
@@ -345,7 +345,6 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- Buscador dual SKU / Código o Nombre con autocompletado -->
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="SKU / Código o Nombre del producto:" Style="{StaticResource EtiquetaCampo}"/>
                             <Grid>
@@ -379,19 +378,16 @@
                             </Grid>
                         </StackPanel>
 
-                        <!-- Nombre del producto (solo lectura) -->
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="Producto seleccionado:" Style="{StaticResource EtiquetaCampo}"/>
                             <TextBox x:Name="TxtCompraNombreProd" Style="{StaticResource CampoSoloLectura}" Tag="Sin producto seleccionado"/>
                         </StackPanel>
 
-                        <!-- Precio venta (solo lectura) -->
                         <StackPanel Grid.Column="4">
                             <TextBlock Text="Precio venta ($):" Style="{StaticResource EtiquetaCampo}"/>
                             <TextBox x:Name="TxtCompraPrecioVenta" Style="{StaticResource CampoSoloLectura}" Text="$0.00"/>
                         </StackPanel>
 
-                        <!-- Precio compra editable + checkbox Actualizar costo base -->
                         <StackPanel Grid.Column="6">
                             <DockPanel Margin="0,0,0,4">
                                 <TextBlock Text="Precio compra ($):" FontSize="12" FontWeight="SemiBold" Foreground="#143628"/>
@@ -403,14 +399,12 @@
                                      PreviewKeyDown="TxtCompraPrecioCompra_PreviewKeyDown"/>
                         </StackPanel>
 
-                        <!-- Cantidad que ingresa -->
                         <StackPanel Grid.Column="8">
                             <TextBlock x:Name="LblCompraCantidad" Text="Cantidad:" Style="{StaticResource EtiquetaCampo}"/>
                             <TextBox x:Name="TxtCompraCantidad" Style="{StaticResource CampoTexto}" Text="1"
                                      PreviewKeyDown="TxtCompraCantidad_PreviewKeyDown"/>
                         </StackPanel>
 
-                        <!-- Botón Agregar al ticket -->
                         <Button Grid.Column="10" Content="+ Agregar al ticket" Style="{StaticResource BotonAzul}"
                                 VerticalAlignment="Bottom" Click="BtnAgregarItemTicket_Click"/>
                     </Grid>
@@ -432,7 +426,6 @@
                             <DataGridTextColumn Header="Producto" Binding="{Binding Nombre}" Width="1.8*"/>
                             <DataGridTextColumn Header="Unidad" Binding="{Binding Unidad}" Width="85"/>
 
-                            <!-- Cantidad editable directamente en la tabla -->
                             <DataGridTemplateColumn Header="Cant." Width="110">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -464,7 +457,7 @@
                     </DataGrid>
                 </Border>
 
-                <!-- Pie de página: Total destacado + Limpiar Ticket + Generar Ticket -->
+                <!-- Pie de página -->
                 <Border Grid.Row="6" Background="#E6EFE8" BorderBrush="#C4D6C7" BorderThickness="1" CornerRadius="11" Padding="16,10">
                     <DockPanel LastChildFill="False">
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
@@ -491,7 +484,6 @@
                 Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="22">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel MaxWidth="980" HorizontalAlignment="Center" Width="980">
-                    <!-- Encabezado y Switch Producto a granel -->
                     <Border Background="#E6EFE8" BorderBrush="#C4D6C7" BorderThickness="1" CornerRadius="11" Padding="16,12" Margin="0,0,0,16">
                         <DockPanel LastChildFill="False">
                             <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
@@ -521,7 +513,6 @@
                         </DockPanel>
                     </Border>
 
-                    <!-- Distribución interna en 2 columnas -->
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -529,12 +520,11 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- COLUMNA IZQUIERDA: DATOS GENERALES -->
+                        <!-- COLUMNA IZQUIERDA -->
                         <Border Grid.Column="0" Background="#E6EFE8" BorderBrush="#C4D6C7" BorderThickness="1" CornerRadius="12" Padding="18">
                             <StackPanel>
                                 <TextBlock Text="1. Datos generales del producto" FontSize="13.5" FontWeight="Bold" Foreground="#1D5B79" Margin="0,0,0,12"/>
 
-                                <!-- SKU y Unidad -->
                                 <Grid Margin="0,0,0,14">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -560,12 +550,10 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- Nombre del producto -->
                                 <TextBlock Text="Nombre del producto *:" Style="{StaticResource EtiquetaCampo}"/>
                                 <TextBox x:Name="TxtNuevoNombre" Style="{StaticResource CampoTexto}"
                                          Tag="Ej. Refresco cola 600ml, Manzana roja..." Margin="0,0,0,14"/>
 
-                                <!-- Categoría y Proveedor -->
                                 <Grid Margin="0,0,0,14">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -593,7 +581,6 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- Fecha de caducidad y Stock mínimo -->
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -614,12 +601,11 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- COLUMNA DERECHA: PRECIOS, MARGEN Y ENVASE RETORNABLE -->
+                        <!-- COLUMNA DERECHA -->
                         <Border Grid.Column="2" Background="#E6EFE8" BorderBrush="#C4D6C7" BorderThickness="1" CornerRadius="12" Padding="18">
                             <StackPanel>
                                 <TextBlock Text="2. Precios, margen y envase" FontSize="13.5" FontWeight="Bold" Foreground="#1D5B79" Margin="0,0,0,12"/>
 
-                                <!-- Precios de compra y venta -->
                                 <Grid Margin="0,0,0,14">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -640,11 +626,9 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- Margen de ganancia -->
                                 <TextBlock Text="Margen de ganancia ($ y %):" Style="{StaticResource EtiquetaCampo}"/>
                                 <TextBox x:Name="TxtMargenGanancia" Style="{StaticResource CampoSoloLectura}" Text="$0.00 (0.00%)" Margin="0,0,0,16"/>
 
-                                <!-- Envase retornable (se oculta si es producto a granel) -->
                                 <Border x:Name="BorderEnvaseRetornable" Background="#F4F8F5" BorderBrush="#BFD2C2" BorderThickness="1" CornerRadius="10" Padding="14">
                                     <StackPanel>
                                         <CheckBox x:Name="ChkLlevaEnvase" Content="¿Lleva envase o cartón retornable?"
@@ -659,13 +643,10 @@
                                             </Grid.ColumnDefinitions>
 
                                             <StackPanel Grid.Column="0">
-                                                <TextBlock Text="Tipo de envase o cartón:" Style="{StaticResource EtiquetaCampo}"/>
-                                                <ComboBox x:Name="CboTipoEnvase" Height="36" FontSize="13" SelectedIndex="0">
-                                                    <ComboBoxItem Content="Envase vidrio retornable"/>
-                                                    <ComboBoxItem Content="Cartón / Charola refresquera"/>
-                                                    <ComboBoxItem Content="Garrafón retornable"/>
-                                                    <ComboBoxItem Content="Caja / Reja retornable"/>
-                                                </ComboBox>
+                                                <TextBlock Text="Envase / cartón activo:" Style="{StaticResource EtiquetaCampo}"/>
+                                                <ComboBox x:Name="CboTipoEnvase" Height="36" FontSize="13"
+                                                          DisplayMemberPath="NombreConPrecio" SelectedValuePath="Id"
+                                                          SelectionChanged="CboTipoEnvase_SelectionChanged"/>
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="2">
@@ -679,7 +660,6 @@
                         </Border>
                     </Grid>
 
-                    <!-- Botones de acción inferiores -->
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
                         <Button Content="Limpiar Formulario" Style="{StaticResource BotonSecundario}" Height="40" Margin="0,0,12,0"
                                 Click="BtnLimpiarNuevoProducto_Click"/>
@@ -689,5 +669,112 @@
                 </StackPanel>
             </ScrollViewer>
         </Border>
+
+        <!-- ========================================================================= -->
+        <!-- VISTA 3: TICKETS DE COMPRA / CANCELACIÓN DE RECEPCIÓN                    -->
+        <!-- ========================================================================= -->
+        <Grid x:Name="PanelVistaTicketsCompra" Grid.Row="2" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.25*"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- PANEL IZQUIERDO: LISTA DE TICKETS DE COMPRA ACTIVOS -->
+            <Border Grid.Column="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="12"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" LastChildFill="False">
+                        <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                            <TextBlock Text="Tickets de Compra Ingresados" Style="{StaticResource TituloSeccion}"/>
+                            <TextBlock x:Name="TxtResumenTicketsCompra"
+                                       Text="Cancelar un ticket revierte el stock, elimina la deuda con proveedor y envía artículos a Catálogo -> Cancelados."
+                                       FontSize="11.5" Foreground="#4B6659" Margin="0,2,0,0"/>
+                        </StackPanel>
+
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBox x:Name="TxtBuscarTicketCompra" Width="240" Style="{StaticResource CampoTexto}"
+                                     Tag="Buscar por folio o proveedor..."
+                                     Margin="0,0,8,0"
+                                     TextChanged="TxtBuscarTicketCompra_TextChanged"/>
+                            <Button Content="Actualizar" Style="{StaticResource BotonSecundario}" Click="BtnRefrescarTicketsCompra_Click"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Border Grid.Row="2" Background="#F4F8F5" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="10" Padding="2">
+                        <DataGrid x:Name="GridTicketsCompra"
+                                  AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                                  CanUserResizeRows="False" HeadersVisibility="Column"
+                                  FontSize="12.5" AlternationCount="2"
+                                  RowStyle="{StaticResource FilaTabla}"
+                                  CellStyle="{StaticResource CeldaTabla}"
+                                  ColumnHeaderStyle="{StaticResource EncabezadoTabla}"
+                                  Background="#F4F8F5" BorderThickness="0"
+                                  GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#D2E0D4"
+                                  SelectionChanged="GridTicketsCompra_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Folio Ticket" Binding="{Binding Folio}" Width="140" FontWeight="Bold"/>
+                                <DataGridTextColumn Header="Proveedor" Binding="{Binding ProveedorNombre}" Width="1.3*"/>
+                                <DataGridTextColumn Header="Fecha" Binding="{Binding Fecha, StringFormat=dd/MM/yyyy HH:mm}" Width="130"/>
+                                <DataGridTextColumn Header="Partidas" Binding="{Binding Partidas.Count}" Width="75"/>
+                                <DataGridTextColumn Header="Total" Binding="{Binding Total, StringFormat=C2}" Width="105" FontWeight="Bold"/>
+
+                                <DataGridTemplateColumn Header="Acción" Width="130">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="Cancelar Ticket" Width="112" Style="{StaticResource BotonFilaEliminar}"
+                                                    ToolTip="Cancelar ticket completo (Admin)"
+                                                    Click="BtnCancelarTicketCompraFila_Click"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- PANEL DERECHO: DETALLE DE ARTÍCULOS DEL TICKET SELECCIONADO -->
+            <Border Grid.Column="2" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="12"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0">
+                        <TextBlock x:Name="TxtTituloDetalleTicketCompra" Text="Detalle del Ticket Seleccionado" Style="{StaticResource TituloSeccion}"/>
+                        <TextBlock x:Name="TxtSubtituloDetalleTicketCompra" Text="Selecciona un ticket a la izquierda para revisar sus artículos."
+                                   FontSize="12" Foreground="#4B6659" Margin="0,2,0,0"/>
+                    </StackPanel>
+
+                    <Border Grid.Row="2" Background="#F4F8F5" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="10" Padding="2">
+                        <DataGrid x:Name="GridDetalleTicketCompra"
+                                  AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                                  CanUserResizeRows="False" HeadersVisibility="Column"
+                                  FontSize="12.5" AlternationCount="2"
+                                  RowStyle="{StaticResource FilaTabla}"
+                                  CellStyle="{StaticResource CeldaTabla}"
+                                  ColumnHeaderStyle="{StaticResource EncabezadoTabla}"
+                                  Background="#F4F8F5" BorderThickness="0"
+                                  GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#D2E0D4">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="SKU" Binding="{Binding Codigo}" Width="115" FontWeight="SemiBold"/>
+                                <DataGridTextColumn Header="Producto" Binding="{Binding NombreProducto}" Width="1.4*"/>
+                                <DataGridTextColumn Header="Cant." Binding="{Binding Cantidad, StringFormat='{}{0:0.##}'}" Width="70" FontWeight="Bold"/>
+                                <DataGridTextColumn Header="P. Compra" Binding="{Binding PrecioCompra, StringFormat=C2}" Width="90"/>
+                                <DataGridTextColumn Header="Subtotal" Binding="{Binding Subtotal, StringFormat=C2}" Width="95" FontWeight="Bold"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

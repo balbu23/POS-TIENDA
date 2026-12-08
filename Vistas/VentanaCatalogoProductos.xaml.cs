@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Security;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,6 +27,7 @@ namespace MiPOS.Vistas
         private ItemCatalogoProducto? _productoSeleccionado;
         private ItemEnvaseRetornable? _envaseEnEdicion;
         private bool _cargandoDetalle;
+        private string _tabActiva = "Productos";
 
         private readonly List<string> _categorias = new()
         {
@@ -52,45 +53,81 @@ namespace MiPOS.Vistas
         {
             InitializeComponent();
 
+            Loaded += VentanaCatalogoProductos_Loaded;
             InicializarSelectores();
-            CatalogoEnvasesService.EnvasesActualizados += OnEnvasesActualizadosGlobal;
-            Closed += (_, _) => CatalogoEnvasesService.EnvasesActualizados -= OnEnvasesActualizadosGlobal;
 
+            CatalogoEnvasesService.EnvasesActualizados += OnEnvasesActualizadosGlobal;
+            SincronizacionPosService.InventarioActualizado += OnInventarioActualizadoGlobal;
+            SincronizacionPosService.ProveedoresActualizados += OnProveedoresActualizadosGlobal;
+
+            Closed += (_, _) =>
+            {
+                CatalogoEnvasesService.EnvasesActualizados -= OnEnvasesActualizadosGlobal;
+                SincronizacionPosService.InventarioActualizado -= OnInventarioActualizadoGlobal;
+                SincronizacionPosService.ProveedoresActualizados -= OnProveedoresActualizadosGlobal;
+            };
+
+            MostrarPestana("Productos");
+        }
+
+        private void VentanaCatalogoProductos_Loaded(object sender, RoutedEventArgs e)
+        {
             CargarCatalogo();
+            RefrescarMermasCatalogo();
+            RefrescarCanceladosCatalogo();
             RefrescarTablaEnvases();
-            MostrarPestanaProductos();
             TxtBuscarCatalogo.Focus();
         }
 
         // =========================================================================
-        // NAVEGACIÓN ENTRE PESTAÑAS (PRODUCTOS / ENVASES Y CARTONES)
+        // NAVEGACIÓN ENTRE PESTAÑAS (PRODUCTOS / MERMAS / CANCELADOS / ENVASES)
         // =========================================================================
         private void BtnTabProductos_Click(object sender, RoutedEventArgs e)
         {
-            MostrarPestanaProductos();
+            MostrarPestana("Productos");
             TxtBuscarCatalogo.Focus();
+        }
+
+        private void BtnTabMermas_Click(object sender, RoutedEventArgs e)
+        {
+            RefrescarMermasCatalogo();
+            MostrarPestana("Mermas");
+            TxtBuscarMermaCatalogo.Focus();
+        }
+
+        private void BtnTabCancelados_Click(object sender, RoutedEventArgs e)
+        {
+            RefrescarCanceladosCatalogo();
+            MostrarPestana("Cancelados");
+            TxtBuscarCanceladosCatalogo.Focus();
         }
 
         private void BtnTabEnvases_Click(object sender, RoutedEventArgs e)
         {
-            MostrarPestanaEnvases();
+            MostrarPestana("Envases");
             TxtEnvaseNombre.Focus();
         }
 
-        private void MostrarPestanaProductos()
+        private void MostrarPestana(string nombre)
         {
-            PanelVistaProductos.Visibility = Visibility.Visible;
-            PanelVistaEnvases.Visibility = Visibility.Collapsed;
-            BtnTabProductos.Style = (Style)FindResource("BotonTabActivo");
-            BtnTabEnvases.Style = (Style)FindResource("BotonTabInactivo");
-        }
+            _tabActiva = nombre;
 
-        private void MostrarPestanaEnvases()
-        {
-            PanelVistaProductos.Visibility = Visibility.Collapsed;
-            PanelVistaEnvases.Visibility = Visibility.Visible;
-            BtnTabProductos.Style = (Style)FindResource("BotonTabInactivo");
-            BtnTabEnvases.Style = (Style)FindResource("BotonTabActivo");
+            PanelVistaProductos.Visibility = nombre == "Productos" ? Visibility.Visible : Visibility.Collapsed;
+            PanelVistaMermas.Visibility = nombre == "Mermas" ? Visibility.Visible : Visibility.Collapsed;
+            PanelVistaCancelados.Visibility = nombre == "Cancelados" ? Visibility.Visible : Visibility.Collapsed;
+            PanelVistaEnvases.Visibility = nombre == "Envases" ? Visibility.Visible : Visibility.Collapsed;
+
+            BtnTabProductos.Style = (Style)FindResource(nombre == "Productos" ? "BotonTabActivo" : "BotonTabInactivo");
+            BtnTabMermas.Style = (Style)FindResource(nombre == "Mermas" ? "BotonTabActivo" : "BotonTabInactivo");
+            BtnTabEnvases.Style = (Style)FindResource(nombre == "Envases" ? "BotonTabActivo" : "BotonTabInactivo");
+
+            int totalCancelados = SincronizacionPosService.ObtenerArticulosCompraCancelados().Count;
+            if (nombre == "Cancelados")
+                BtnTabCancelados.Style = (Style)FindResource("BotonTabActivo");
+            else if (totalCancelados > 0)
+                BtnTabCancelados.Style = (Style)FindResource("BotonTabCanceladosAlerta");
+            else
+                BtnTabCancelados.Style = (Style)FindResource("BotonTabInactivo");
         }
 
         private void InicializarSelectores()
@@ -100,18 +137,50 @@ namespace MiPOS.Vistas
             CboFiltroCategoria.ItemsSource = catsFiltro;
             CboFiltroCategoria.SelectedIndex = 0;
 
-            var provsFiltro = new List<string> { "Todos los proveedores" };
-            provsFiltro.AddRange(_proveedores.Where(p => p != "Sin proveedor"));
-            CboFiltroProveedor.ItemsSource = provsFiltro;
-            CboFiltroProveedor.SelectedIndex = 0;
-
             CboDetalleCategoria.ItemsSource = _categorias;
             CboDetalleCategoria.SelectedIndex = 0;
 
-            CboDetalleProveedor.ItemsSource = _proveedores;
-            CboDetalleProveedor.SelectedIndex = 0;
-
+            RecargarProveedoresEnCombos();
             RecargarComboEnvasesDetalle();
+        }
+
+        private void RecargarProveedoresEnCombos()
+        {
+            var activos = SincronizacionPosService.ObtenerProveedoresActivos()
+                .Select(p => p.Empresa)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var listaDetalle = new List<string>(_proveedores);
+            foreach (var emp in activos)
+            {
+                if (!listaDetalle.Contains(emp, StringComparer.OrdinalIgnoreCase))
+                    listaDetalle.Add(emp);
+            }
+
+            var provsFiltro = new List<string> { "Todos los proveedores" };
+            provsFiltro.AddRange(listaDetalle.Where(p => p != "Sin proveedor"));
+            CboFiltroProveedor.ItemsSource = provsFiltro;
+            if (CboFiltroProveedor.SelectedIndex < 0) CboFiltroProveedor.SelectedIndex = 0;
+
+            CboDetalleProveedor.ItemsSource = listaDetalle;
+            if (CboDetalleProveedor.SelectedIndex < 0) CboDetalleProveedor.SelectedIndex = 0;
+        }
+
+        private void OnInventarioActualizadoGlobal()
+        {
+            Dispatcher.Invoke(() =>
+            {
+                CargarCatalogo();
+                RefrescarMermasCatalogo();
+                RefrescarCanceladosCatalogo();
+            });
+        }
+
+        private void OnProveedoresActualizadosGlobal()
+        {
+            Dispatcher.Invoke(RecargarProveedoresEnCombos);
         }
 
         private void OnEnvasesActualizadosGlobal()
@@ -143,13 +212,14 @@ namespace MiPOS.Vistas
         private void CargarCatalogo()
         {
             var previos = _todosLosProductos.ToDictionary(x => x.Entidad.Id, x => x);
-            var productosRepo = _repoProductos.Buscar("") ?? new List<Producto>();
+            var productosRepo = _repoProductos.ObtenerTodosIncluyendoBajas("") ?? new List<Producto>();
 
             _todosLosProductos = productosRepo.Select(p =>
             {
                 if (previos.TryGetValue(p.Id, out var existente))
                 {
                     existente.Entidad = p;
+                    existente.Activo = p.Activo;
                     existente.NotificarCambios();
                     return existente;
                 }
@@ -349,7 +419,7 @@ namespace MiPOS.Vistas
         }
 
         // =========================================================================
-        // AJUSTE DE STOCK CON CLAVE DE ADMINISTRADOR Y MOTIVO OBLIGATORIO
+        // AJUSTE DE STOCK CON AUTORIZACIÓN DE ADMINISTRADOR
         // =========================================================================
         private void BtnAjustarStock_Click(object sender, RoutedEventArgs e)
         {
@@ -358,6 +428,10 @@ namespace MiPOS.Vistas
                 MessageBox.Show("Selecciona primero un producto de la tabla.", "Ajuste de stock", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+
+            if (!AutorizacionAdminService.SolicitarAutorizacion(this,
+                    $"Autoriza el ajuste manual de inventario para '{_productoSeleccionado.Nombre}'."))
+                return;
 
             if (!MostrarDialogoAjusteStock(_productoSeleccionado, out decimal nuevoStock, out string motivo))
                 return;
@@ -369,7 +443,7 @@ namespace MiPOS.Vistas
             int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
             if (diferencia > 0)
             {
-                _ = _repoMovimientos.RegistrarIngresoMercancia(
+                var resultado = _repoMovimientos.RegistrarIngresoMercancia(
                     productoId: _productoSeleccionado.Entidad.Id,
                     cantidad: diferencia,
                     costoUnitario: _productoSeleccionado.CostoPromedio,
@@ -378,6 +452,22 @@ namespace MiPOS.Vistas
                     proveedorNombre: _productoSeleccionado.Proveedor,
                     codigoLote: string.Empty,
                     fechaCaducidad: _productoSeleccionado.FechaCaducidad);
+                if (!resultado.Exitoso)
+                {
+                    MessageBox.Show(resultado.Mensaje, "Ajuste de stock", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+            else
+            {
+                var resultado = _repoMovimientos.RevertirStockPorCancelacionCompra(
+                    _productoSeleccionado.Entidad.Id,
+                    Math.Abs(diferencia));
+                if (!resultado.Exitoso)
+                {
+                    MessageBox.Show(resultado.Mensaje, "Ajuste de stock", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
             }
 
             _productoSeleccionado.StockActual = nuevoStock;
@@ -402,9 +492,9 @@ namespace MiPOS.Vistas
 
             var dlg = new Window
             {
-                Title = "Ajuste de Stock (Autorización Requerida)",
-                Width = 440,
-                Height = 415,
+                Title = "Ajuste Manual de Inventario",
+                Width = 430,
+                SizeToContent = SizeToContent.Height,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
                 ResizeMode = ResizeMode.NoResize,
@@ -462,19 +552,9 @@ namespace MiPOS.Vistas
                 Height = 34,
                 Padding = new Thickness(8, 4, 8, 4),
                 FontSize = 13,
-                Margin = new Thickness(0, 0, 0, 10)
-            };
-            root.Children.Add(txtMotivo);
-
-            root.Children.Add(new TextBlock { Text = "Clave de administrador:", FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 0, 0, 4) });
-            var pwdAdmin = new PasswordBox
-            {
-                Height = 34,
-                Padding = new Thickness(8, 4, 8, 4),
-                FontSize = 13,
                 Margin = new Thickness(0, 0, 0, 16)
             };
-            root.Children.Add(pwdAdmin);
+            root.Children.Add(txtMotivo);
 
             var panelBotones = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var btnCancelar = new Button { Content = "Cancelar", Width = 100, Height = 36, Margin = new Thickness(0, 0, 8, 0), Cursor = Cursors.Hand };
@@ -523,15 +603,6 @@ namespace MiPOS.Vistas
                     return;
                 }
 
-                string clave = pwdAdmin.Password.Trim();
-                if (!ValidarClaveAdministrador(clave))
-                {
-                    MessageBox.Show("Clave de administrador incorrecta.", "Acceso denegado", MessageBoxButton.OK, MessageBoxImage.Error);
-                    pwdAdmin.Clear();
-                    pwdAdmin.Focus();
-                    return;
-                }
-
                 resultadoStock = calculado;
                 resultadoMotivo = m;
                 dlg.DialogResult = true;
@@ -550,25 +621,8 @@ namespace MiPOS.Vistas
             return ok;
         }
 
-        private static bool ValidarClaveAdministrador(string claveIngresada)
-        {
-            if (string.IsNullOrWhiteSpace(claveIngresada)) return false;
-
-            var usuario = SesionActual.UsuarioActivo;
-            if (usuario != null)
-            {
-                var prop = usuario.GetType().GetProperty("Clave")
-                           ?? usuario.GetType().GetProperty("Password")
-                           ?? usuario.GetType().GetProperty("Pin");
-                if (prop?.GetValue(usuario) is string claveUsuario && !string.IsNullOrEmpty(claveUsuario))
-                    return string.Equals(claveIngresada, claveUsuario, StringComparison.Ordinal);
-            }
-
-            return claveIngresada is "admin" or "1234";
-        }
-
         // =========================================================================
-        // GUARDAR CAMBIOS, BAJA/ALTA Y EXPORTACIÓN CSV/EXCEL
+        // GUARDAR CAMBIOS (PROTEGIDO POR ADMIN), BAJA/ALTA Y EXPORTACIÓN EXCEL/CSV
         // =========================================================================
         private void BtnGuardarCambios_Click(object sender, RoutedEventArgs e)
         {
@@ -597,10 +651,16 @@ namespace MiPOS.Vistas
                 return;
             }
 
+            // Exigir credenciales de Administrador para modificar datos o precios
+            if (!AutorizacionAdminService.SolicitarAutorizacion(this,
+                    $"Autoriza modificar los datos o precios de '{_productoSeleccionado.Nombre}'."))
+                return;
+
             bool esGranel = ChkDetalleGranel.IsChecked == true;
             bool controlaCad = ChkDetalleCaducidad.IsChecked == true;
             bool llevaEnvase = !esGranel && ChkDetalleEnvase.IsChecked == true;
             var envaseSel = llevaEnvase ? CboDetalleEnvase.SelectedItem as ItemEnvaseRetornable : null;
+            bool nuevoEstadoActivo = ChkProductoActivo.IsChecked == true;
 
             _productoSeleccionado.Nombre = nombre;
             _productoSeleccionado.UnidadMedida = (CboDetalleUnidad.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "PZA";
@@ -614,12 +674,20 @@ namespace MiPOS.Vistas
             _productoSeleccionado.FechaCaducidad = controlaCad ? DpDetalleCaducidad.SelectedDate : null;
             _productoSeleccionado.LlevaEnvase = envaseSel != null;
             _productoSeleccionado.EnvaseId = envaseSel?.Id;
-            _productoSeleccionado.Activo = ChkProductoActivo.IsChecked == true;
+            _productoSeleccionado.Activo = nuevoEstadoActivo;
+
+            var resBd = _repoProductos.ActualizarProducto(_productoSeleccionado.Entidad);
+            if (!resBd.Exitoso)
+            {
+                MessageBox.Show(resBd.Mensaje, "Error al guardar", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            SincronizacionPosService.CambiarEstadoProducto(_productoSeleccionado.Entidad.Id, nuevoEstadoActivo);
             _productoSeleccionado.NotificarCambios();
+            BtnToggleEstado.Content = nuevoEstadoActivo ? "Dar de Baja" : "Dar de Alta";
 
-            BtnToggleEstado.Content = _productoSeleccionado.Activo ? "Dar de Baja" : "Dar de Alta";
-
-            MessageBox.Show($"Cambios aplicados en '{_productoSeleccionado.Nombre}'.",
+            MessageBox.Show($"Cambios guardados en la base de datos para '{_productoSeleccionado.Nombre}'.",
                 "Catálogo actualizado", MessageBoxButton.OK, MessageBoxImage.Information);
 
             GridCatalogo.Items.Refresh();
@@ -638,11 +706,11 @@ namespace MiPOS.Vistas
             bool activar = !_productoSeleccionado.Activo;
             string accion = activar ? "dar de alta (activar)" : "dar de baja (desactivar)";
 
-            var resp = MessageBox.Show($"¿Deseas {accion} el producto '{_productoSeleccionado.Nombre}'?",
-                "Estado en catálogo", MessageBoxButton.YesNo, MessageBoxImage.Question);
-
-            if (resp != MessageBoxResult.Yes)
+            if (!AutorizacionAdminService.SolicitarAutorizacion(this,
+                    $"Autoriza {accion} el producto '{_productoSeleccionado.Nombre}'."))
                 return;
+
+            SincronizacionPosService.CambiarEstadoProducto(_productoSeleccionado.Entidad.Id, activar);
 
             _productoSeleccionado.Activo = activar;
             _productoSeleccionado.NotificarCambios();
@@ -655,51 +723,103 @@ namespace MiPOS.Vistas
 
         private void BtnExportarCatalogo_Click(object sender, RoutedEventArgs e)
         {
-            var visibles = GridCatalogo.ItemsSource as IEnumerable<ItemCatalogoProducto> ?? _todosLosProductos;
-            var lista = visibles.ToList();
+            var lista = _todosLosProductos.ToList();
 
             if (lista.Count == 0)
             {
-                MessageBox.Show("No hay productos visibles para exportar.", "Exportar catálogo", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("No hay productos en el inventario para exportar.",
+                    "Exportar inventario", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
             var sfd = new SaveFileDialog
             {
-                Title = "Exportar Catálogo de Productos",
-                Filter = "Archivo CSV para Excel (*.csv)|*.csv",
-                FileName = $"Catalogo_Productos_{DateTime.Now:yyyyMMdd_HHmm}.csv"
+                Title = "Exportar Inventario Actual",
+                Filter = "Archivo CSV para Excel (*.csv)|*.csv|Libro de Excel (*.xls)|*.xls",
+                FileName = $"Inventario_Actual_{DateTime.Now:yyyyMMdd_HHmm}.csv"
             };
 
             if (sfd.ShowDialog() != true) return;
 
+            try
+            {
+                if (sfd.FileName.EndsWith(".xls", StringComparison.OrdinalIgnoreCase))
+                {
+                    ExportarInventarioExcelXml(lista, sfd.FileName);
+                }
+                else
+                {
+                    var sb = new StringBuilder();
+                    sb.AppendLine("SKU,Nombre,Categoria,Proveedor,Unidad,StockActual,StockMinimo,CostoPromedio,PrecioVenta,Caducidad,EnvaseRetornable,Estado");
+
+                    foreach (var p in lista)
+                    {
+                        string envase = p.LlevaEnvase
+                            ? (CatalogoEnvasesService.ObtenerPorId(p.EnvaseId)?.NombreConPrecio ?? "Sí")
+                            : "No";
+
+                        sb.AppendLine(string.Join(",",
+                            EscaparCsv(p.CodigoBarras),
+                            EscaparCsv(p.Nombre),
+                            EscaparCsv(p.Categoria),
+                            EscaparCsv(p.Proveedor),
+                            EscaparCsv(p.UnidadMedida),
+                            p.StockActual.ToString(CultureInfo.InvariantCulture),
+                            p.StockMinimo.ToString(CultureInfo.InvariantCulture),
+                            p.CostoPromedio.ToString("0.00", CultureInfo.InvariantCulture),
+                            p.PrecioVenta.ToString("0.00", CultureInfo.InvariantCulture),
+                            EscaparCsv(p.CaducidadTexto),
+                            EscaparCsv(envase),
+                            EscaparCsv(p.EstadoTexto)));
+                    }
+
+                    File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+                }
+            }
+            catch (IOException ex)
+            {
+                MessageBox.Show($"No se pudo exportar el archivo. Comprueba que no esté abierto en otra aplicación y que tengas permisos de escritura.\n\nDetalle: {ex.Message}",
+                    "Error de exportación", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            MessageBox.Show($"Inventario completo exportado correctamente ({lista.Count} productos).\nUbicación: {sfd.FileName}",
+                "Exportación exitosa", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private static void ExportarInventarioExcelXml(List<ItemCatalogoProducto> lista, string ruta)
+        {
             var sb = new StringBuilder();
-            sb.AppendLine("SKU,Nombre,Categoria,Proveedor,Unidad,Stock,StockMinimo,Costo,PrecioVenta,Caducidad,EnvaseRetornable,Estado");
+            sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+            sb.AppendLine("<?mso-application progid=\"Excel.Sheet\"?>");
+            sb.AppendLine("<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">");
+            sb.AppendLine("<Worksheet ss:Name=\"Inventario\"><Table>");
+
+            string[] headers = { "SKU", "Nombre", "Categoria", "Proveedor", "Unidad", "StockActual", "StockMinimo", "CostoPromedio", "PrecioVenta", "Caducidad", "Estado" };
+            sb.Append("<Row>");
+            foreach (var h in headers)
+                sb.Append($"<Cell><Data ss:Type=\"String\">{SecurityElement.Escape(h)}</Data></Cell>");
+            sb.AppendLine("</Row>");
 
             foreach (var p in lista)
             {
-                string envase = p.LlevaEnvase
-                    ? (CatalogoEnvasesService.ObtenerPorId(p.EnvaseId)?.NombreConPrecio ?? "Sí")
-                    : "No";
-
-                sb.AppendLine(string.Join(",",
-                    EscaparCsv(p.CodigoBarras),
-                    EscaparCsv(p.Nombre),
-                    EscaparCsv(p.Categoria),
-                    EscaparCsv(p.Proveedor),
-                    EscaparCsv(p.UnidadMedida),
-                    p.StockActual.ToString(CultureInfo.InvariantCulture),
-                    p.StockMinimo.ToString(CultureInfo.InvariantCulture),
-                    p.CostoPromedio.ToString("0.00", CultureInfo.InvariantCulture),
-                    p.PrecioVenta.ToString("0.00", CultureInfo.InvariantCulture),
-                    EscaparCsv(p.CaducidadTexto),
-                    EscaparCsv(envase),
-                    EscaparCsv(p.EstadoTexto)));
+                sb.Append("<Row>");
+                sb.Append($"<Cell><Data ss:Type=\"String\">{SecurityElement.Escape(p.CodigoBarras)}</Data></Cell>");
+                sb.Append($"<Cell><Data ss:Type=\"String\">{SecurityElement.Escape(p.Nombre)}</Data></Cell>");
+                sb.Append($"<Cell><Data ss:Type=\"String\">{SecurityElement.Escape(p.Categoria)}</Data></Cell>");
+                sb.Append($"<Cell><Data ss:Type=\"String\">{SecurityElement.Escape(p.Proveedor)}</Data></Cell>");
+                sb.Append($"<Cell><Data ss:Type=\"String\">{SecurityElement.Escape(p.UnidadMedida)}</Data></Cell>");
+                sb.Append($"<Cell><Data ss:Type=\"Number\">{p.StockActual.ToString(CultureInfo.InvariantCulture)}</Data></Cell>");
+                sb.Append($"<Cell><Data ss:Type=\"Number\">{p.StockMinimo.ToString(CultureInfo.InvariantCulture)}</Data></Cell>");
+                sb.Append($"<Cell><Data ss:Type=\"Number\">{p.CostoPromedio.ToString("0.00", CultureInfo.InvariantCulture)}</Data></Cell>");
+                sb.Append($"<Cell><Data ss:Type=\"Number\">{p.PrecioVenta.ToString("0.00", CultureInfo.InvariantCulture)}</Data></Cell>");
+                sb.Append($"<Cell><Data ss:Type=\"String\">{SecurityElement.Escape(p.CaducidadTexto)}</Data></Cell>");
+                sb.Append($"<Cell><Data ss:Type=\"String\">{SecurityElement.Escape(p.EstadoTexto)}</Data></Cell>");
+                sb.AppendLine("</Row>");
             }
 
-            File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            MessageBox.Show($"Catálogo exportado correctamente ({lista.Count} productos).\nUbicación: {sfd.FileName}",
-                "Exportación exitosa", MessageBoxButton.OK, MessageBoxImage.Information);
+            sb.AppendLine("</Table></Worksheet></Workbook>");
+            File.WriteAllText(ruta, sb.ToString(), new UTF8Encoding(true));
         }
 
         private static string EscaparCsv(string? valor)
@@ -709,7 +829,72 @@ namespace MiPOS.Vistas
         }
 
         // =========================================================================
-        // PESTAÑA 2: ENVASES Y CARTONES (ADMINISTRACIÓN DE RETORNABLES)
+        // PESTAÑA 2: MERMAS ("CONGELADO POR MERMA")
+        // =========================================================================
+        private void RefrescarMermasCatalogo()
+        {
+            if (GridMermasCatalogo == null) return;
+
+            var todas = SincronizacionPosService.ObtenerProductosCongeladosMerma();
+            BtnTabMermas.Content = $"Mermas ({todas.Count})";
+
+            string q = (TxtBuscarMermaCatalogo?.Text ?? string.Empty).Trim();
+            var filtradas = string.IsNullOrWhiteSpace(q)
+                ? todas
+                : todas.Where(m =>
+                    m.NombreProducto.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    m.Codigo.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    m.FolioMerma.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    m.Motivo.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            GridMermasCatalogo.ItemsSource = filtradas;
+
+            decimal totalPiezas = todas.Sum(x => x.Cantidad);
+            decimal totalImporte = todas.Sum(x => x.ImporteTotal);
+            TxtResumenMermasCatalogo.Text =
+                $"{todas.Count} registros congelados • {totalPiezas:0.##} unidades afectadas • Importe: {totalImporte:C2}";
+        }
+
+        private void TxtBuscarMermaCatalogo_TextChanged(object sender, TextChangedEventArgs e) => RefrescarMermasCatalogo();
+        private void BtnRefrescarMermas_Click(object sender, RoutedEventArgs e) => RefrescarMermasCatalogo();
+
+        // =========================================================================
+        // PESTAÑA 3: CANCELADOS (TICKETS DE COMPRA CANCELADOS EN ROJO)
+        // =========================================================================
+        private void RefrescarCanceladosCatalogo()
+        {
+            if (GridCanceladosCatalogo == null) return;
+
+            var todos = SincronizacionPosService.ObtenerArticulosCompraCancelados();
+            BtnTabCancelados.Content = $"Cancelados ({todos.Count})";
+
+            if (_tabActiva != "Cancelados")
+            {
+                BtnTabCancelados.Style = (Style)FindResource(
+                    todos.Count > 0 ? "BotonTabCanceladosAlerta" : "BotonTabInactivo");
+            }
+
+            string q = (TxtBuscarCanceladosCatalogo?.Text ?? string.Empty).Trim();
+            var filtrados = string.IsNullOrWhiteSpace(q)
+                ? todos
+                : todos.Where(c =>
+                    c.FolioTicket.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    c.ProveedorNombre.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    c.NombreProducto.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    c.Codigo.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            GridCanceladosCatalogo.ItemsSource = filtrados;
+
+            decimal totalUnidades = todos.Sum(x => x.CantidadRevertida);
+            TxtResumenCanceladosCatalogo.Text =
+                $"{todos.Count} artículos cancelados • {totalUnidades:0.##} unidades revertidas del stock";
+        }
+
+        private void TxtBuscarCanceladosCatalogo_TextChanged(object sender, TextChangedEventArgs e) => RefrescarCanceladosCatalogo();
+        private void BtnRefrescarCancelados_Click(object sender, RoutedEventArgs e) => RefrescarCanceladosCatalogo();
+
+        // =========================================================================
+        // PESTAÑA 4: ENVASES Y CARTONES (ADMINISTRACIÓN DE RETORNABLES)
         // =========================================================================
         private void RefrescarTablaEnvases()
         {
@@ -857,7 +1042,6 @@ namespace MiPOS.Vistas
                 Categoria = LeerPropiedadOpcional<string>(entidad, "Categoria") ?? "General / Abarrotes";
                 Proveedor = LeerPropiedadOpcional<string>(entidad, "Proveedor") ?? "Proveedor General";
                 FechaCaducidad = LeerPropiedadOpcional<DateTime?>(entidad, "FechaCaducidad");
-                Activo = LeerPropiedadOpcional<bool?>(entidad, "Activo") ?? true;
                 EnvaseId = LeerPropiedadOpcional<int?>(entidad, "EnvaseRetornableId");
                 LlevaEnvase = EnvaseId.HasValue;
             }
@@ -871,6 +1055,7 @@ namespace MiPOS.Vistas
             public decimal PrecioVenta { get => Entidad.PrecioVenta; set { Entidad.PrecioVenta = value; OnPropertyChanged(); } }
             public bool EsGranel { get => Entidad.EsGranel; set { Entidad.EsGranel = value; OnPropertyChanged(); } }
             public bool ControlaCaducidad { get => Entidad.ControlaCaducidad; set { Entidad.ControlaCaducidad = value; OnPropertyChanged(); OnPropertyChanged(nameof(CaducidadTexto)); OnPropertyChanged(nameof(NivelCaducidad)); } }
+            public bool Activo { get => Entidad.Activo; set { Entidad.Activo = value; OnPropertyChanged(); OnPropertyChanged(nameof(EstadoTexto)); } }
 
             private string _categoria = "General / Abarrotes";
             public string Categoria { get => _categoria; set { _categoria = value; EscribirPropiedadOpcional(Entidad, "Categoria", value); OnPropertyChanged(); } }
@@ -880,9 +1065,6 @@ namespace MiPOS.Vistas
 
             private DateTime? _fechaCaducidad;
             public DateTime? FechaCaducidad { get => _fechaCaducidad; set { _fechaCaducidad = value; EscribirPropiedadOpcional(Entidad, "FechaCaducidad", value); OnPropertyChanged(); OnPropertyChanged(nameof(CaducidadTexto)); OnPropertyChanged(nameof(NivelCaducidad)); } }
-
-            private bool _activo = true;
-            public bool Activo { get => _activo; set { _activo = value; EscribirPropiedadOpcional(Entidad, "Activo", value); OnPropertyChanged(); OnPropertyChanged(nameof(EstadoTexto)); } }
 
             public bool LlevaEnvase { get; set; }
 
@@ -929,10 +1111,7 @@ namespace MiPOS.Vistas
 
             public string EstadoTexto => Activo ? "Activo" : "Inactivo";
 
-            public void NotificarCambios()
-            {
-                OnPropertyChanged(string.Empty);
-            }
+            public void NotificarCambios() => OnPropertyChanged(string.Empty);
 
             private static T? LeerPropiedadOpcional<T>(object obj, string propName)
             {

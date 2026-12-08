@@ -71,23 +71,24 @@ namespace MiPOS.Datos
             };
         }
 
-        public (bool Exitoso, string Mensaje, string? Folio, decimal Cambio) RegistrarVenta(
+        public (bool Exitoso, string Mensaje, string? Folio, decimal Cambio, int VentaId) RegistrarVenta(
             List<ItemVenta> items,
             List<PagoVenta> pagos,
             int usuarioId,
-            decimal descuento = 0)
+            decimal descuento = 0,
+            int? clienteFiadoId = null)
         {
             if (items == null || items.Count == 0)
-                return (false, "No hay productos en la venta.", null, 0);
+                return (false, "No hay productos en la venta.", null, 0, 0);
 
             if (pagos == null || pagos.Count == 0)
-                return (false, "Debes registrar al menos un método de pago.", null, 0);
+                return (false, "Debes registrar al menos un método de pago.", null, 0, 0);
 
             decimal subtotal = 0;
             foreach (var item in items)
             {
                 if (item.Cantidad <= 0)
-                    return (false, $"Cantidad inválida para '{item.Nombre}'.", null, 0);
+                    return (false, $"Cantidad inválida para '{item.Nombre}'.", null, 0, 0);
                 subtotal += item.Subtotal;
             }
 
@@ -96,17 +97,24 @@ namespace MiPOS.Datos
 
             decimal totalPagado = 0;
             decimal totalEfectivo = 0;
+            decimal totalFiado = 0;
             foreach (var pago in pagos)
             {
                 if (pago.Monto <= 0)
-                    return (false, "El monto de cada pago debe ser mayor a cero.", null, 0);
+                    return (false, "El monto de cada pago debe ser mayor a cero.", null, 0, 0);
                 totalPagado += pago.Monto;
                 if (pago.MetodoPago == "Efectivo")
                     totalEfectivo += pago.Monto;
+                if (pago.MetodoPago.Equals("Fiado", StringComparison.OrdinalIgnoreCase) ||
+                    pago.MetodoPago.Equals("Credito", StringComparison.OrdinalIgnoreCase))
+                    totalFiado += pago.Monto;
             }
 
+            if (totalFiado > 0m && !clienteFiadoId.HasValue)
+                return (false, "Selecciona un cliente para registrar el importe fiado.", null, 0, 0);
+
             if (totalPagado < total)
-                return (false, $"Monto insuficiente. Faltan {(total - totalPagado):C2}.", null, 0);
+                return (false, $"Monto insuficiente. Faltan {(total - totalPagado):C2}.", null, 0, 0);
 
             // El cambio solo puede salir del efectivo entregado
             decimal cambio = totalEfectivo > 0 ? Math.Min(totalEfectivo, totalPagado - total) : 0;
@@ -130,14 +138,14 @@ namespace MiPOS.Datos
                     if (objStock == null)
                     {
                         transaccion.Rollback();
-                        return (false, $"El producto '{item.Nombre}' no está disponible.", null, 0);
+                        return (false, $"El producto '{item.Nombre}' no está disponible.", null, 0, 0);
                     }
 
                     decimal stockActual = Convert.ToDecimal(objStock);
                     if (item.Cantidad > stockActual)
                     {
                         transaccion.Rollback();
-                        return (false, $"Stock insuficiente para '{item.Nombre}'. Disponible: {stockActual}.", null, 0);
+                        return (false, $"Stock insuficiente para '{item.Nombre}'. Disponible: {stockActual}.", null, 0, 0);
                     }
 
                     decimal nuevoStock = stockActual - item.Cantidad;
@@ -205,6 +213,63 @@ namespace MiPOS.Datos
 
                 long ventaId = (long)cmdVenta.ExecuteScalar()!;
 
+                if (totalFiado > 0m)
+                {
+                    using var cmdCliente = conexion.CreateCommand();
+                    cmdCliente.Transaction = transaccion;
+                    cmdCliente.CommandText = @"
+                        SELECT LimiteCredito, SaldoActual
+                        FROM Clientes
+                        WHERE Id = @id AND Activo = 1;";
+                    cmdCliente.Parameters.AddWithValue("@id", clienteFiadoId!.Value);
+
+                    using var lectorCliente = cmdCliente.ExecuteReader();
+                    if (!lectorCliente.Read())
+                    {
+                        transaccion.Rollback();
+                        return (false, "El cliente seleccionado no existe o está inactivo.", null, 0, 0);
+                    }
+
+                    decimal limiteCredito = Convert.ToDecimal(lectorCliente.GetDouble(0));
+                    decimal saldoActual = Convert.ToDecimal(lectorCliente.GetDouble(1));
+                    lectorCliente.Close();
+
+                    decimal nuevoSaldo = saldoActual + totalFiado;
+                    if (limiteCredito > 0m && nuevoSaldo > limiteCredito)
+                    {
+                        transaccion.Rollback();
+                        return (false, $"Se excede el límite de crédito. Disponible: {Math.Max(0m, limiteCredito - saldoActual):C2}.", null, 0, 0);
+                    }
+
+                    using var cmdActualizarCliente = conexion.CreateCommand();
+                    cmdActualizarCliente.Transaction = transaccion;
+                    cmdActualizarCliente.CommandText = @"
+                        UPDATE Clientes
+                        SET SaldoActual = @saldo
+                        WHERE Id = @id AND Activo = 1;";
+                    cmdActualizarCliente.Parameters.AddWithValue("@saldo", Convert.ToDouble(nuevoSaldo));
+                    cmdActualizarCliente.Parameters.AddWithValue("@id", clienteFiadoId.Value);
+                    if (cmdActualizarCliente.ExecuteNonQuery() != 1)
+                    {
+                        transaccion.Rollback();
+                        return (false, "No se pudo actualizar el saldo del cliente.", null, 0, 0);
+                    }
+
+                    using var cmdMovimientoCliente = conexion.CreateCommand();
+                    cmdMovimientoCliente.Transaction = transaccion;
+                    cmdMovimientoCliente.CommandText = @"
+                        INSERT INTO MovimientosCliente
+                            (ClienteId, TipoMovimiento, Monto, Referencia, UsuarioId, FechaHora)
+                        VALUES
+                            (@clienteId, 'Cargo', @monto, @referencia, @usuarioId, @fecha);";
+                    cmdMovimientoCliente.Parameters.AddWithValue("@clienteId", clienteFiadoId.Value);
+                    cmdMovimientoCliente.Parameters.AddWithValue("@monto", Convert.ToDouble(totalFiado));
+                    cmdMovimientoCliente.Parameters.AddWithValue("@referencia", folio);
+                    cmdMovimientoCliente.Parameters.AddWithValue("@usuarioId", usuarioId);
+                    cmdMovimientoCliente.Parameters.AddWithValue("@fecha", ahora);
+                    cmdMovimientoCliente.ExecuteNonQuery();
+                }
+
                 foreach (var item in items)
                 {
                     using var cmdDet = conexion.CreateCommand();
@@ -233,19 +298,22 @@ namespace MiPOS.Datos
                         INSERT INTO PagosVenta (VentaId, MetodoPago, Monto, Referencia)
                         VALUES (@ventaId, @metodo, @monto, @ref);";
                     cmdPago.Parameters.AddWithValue("@ventaId", ventaId);
-                    cmdPago.Parameters.AddWithValue("@metodo", pago.MetodoPago);
+                    string metodoPago = pago.MetodoPago.Equals("Fiado", StringComparison.OrdinalIgnoreCase)
+                        ? "Credito"
+                        : pago.MetodoPago;
+                    cmdPago.Parameters.AddWithValue("@metodo", metodoPago);
                     cmdPago.Parameters.AddWithValue("@monto", Convert.ToDouble(pago.Monto));
                     cmdPago.Parameters.AddWithValue("@ref", string.IsNullOrWhiteSpace(pago.Referencia) ? DBNull.Value : pago.Referencia.Trim());
                     cmdPago.ExecuteNonQuery();
                 }
 
                 transaccion.Commit();
-                return (true, $"Venta completada — Folio {folio}", folio, cambio);
+                return (true, $"Venta completada — Folio {folio}", folio, cambio, (int)ventaId);
             }
             catch (Exception ex)
             {
                 transaccion.Rollback();
-                return (false, $"Error al registrar la venta: {ex.Message}", null, 0);
+                return (false, $"Error al registrar la venta: {ex.Message}", null, 0, 0);
             }
         }
 
@@ -313,6 +381,42 @@ namespace MiPOS.Datos
             cmdCerrar.ExecuteNonQuery();
 
             return (true, "Corte de caja cerrado correctamente.", esperadoEfectivo, diferenciaEfectivo);
+        }
+        public List<TicketTurnoResumen> ObtenerVentasDelCorte(int corteId)
+        {
+            var lista = new List<TicketTurnoResumen>();
+            using var conexion = ConexionBD.ObtenerConexion();
+            using var cmd = conexion.CreateCommand();
+            cmd.CommandText = @"
+                SELECT v.Folio,
+                       v.FechaHora,
+                       v.Total,
+                       IFNULL((SELECT GROUP_CONCAT(DISTINCT p.MetodoPago) FROM PagosVenta p WHERE p.VentaId = v.Id), 'Efectivo') AS Metodos,
+                       IFNULL((SELECT COUNT(*) FROM DetalleVenta d WHERE d.VentaId = v.Id), 0) AS Partidas
+                FROM Ventas v
+                WHERE v.CorteId = @corteId AND v.Estado = 'Completada'
+                ORDER BY v.Id DESC;";
+            cmd.Parameters.AddWithValue("@corteId", corteId);
+
+            using var lector = cmd.ExecuteReader();
+            while (lector.Read())
+            {
+                string fechaStr = lector.GetString(1);
+                DateTime.TryParse(fechaStr, out var fechaDt);
+
+                lista.Add(new TicketTurnoResumen
+                {
+                    Folio = lector.GetString(0),
+                    Fecha = fechaDt == default ? DateTime.Now : fechaDt,
+                    Hora = fechaDt == default ? fechaStr : fechaDt.ToString("HH:mm:ss"),
+                    Cliente = "Venta en caja",
+                    Total = Convert.ToDecimal(lector.GetDouble(2)),
+                    MetodoPago = lector.GetString(3),
+                    Articulos = lector.GetInt32(4)
+                });
+            }
+
+            return lista;
         }
     }
 }

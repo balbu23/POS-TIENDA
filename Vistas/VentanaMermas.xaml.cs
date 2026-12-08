@@ -8,11 +8,17 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using MiPOS.Datos;
+using MiPOS.Modelos;
+using MiPOS.Servicios;
 
 namespace MiPOS.Vistas
 {
     public partial class VentanaMermas : Window
     {
+        private readonly RepositorioProductos _repoProductos = new();
+        private readonly RepositorioMovimientosInventario _repoMovimientos = new();
+
         private readonly ObservableCollection<FolioMerma> _folios = new();
         private readonly ObservableCollection<LineaMerma> _itemsFolioActual = new();
         private readonly List<ProductoInventario> _catalogoProductos = new();
@@ -28,7 +34,11 @@ namespace MiPOS.Vistas
             InitializeComponent();
 
             IcItemsFolio.ItemsSource = _itemsFolioActual;
-            CargarCatalogoYDatosEjemplo();
+
+            SincronizacionPosService.InventarioActualizado += OnInventarioActualizadoGlobal;
+            Closed += (_, _) => SincronizacionPosService.InventarioActualizado -= OnInventarioActualizadoGlobal;
+
+            CargarCatalogoYHistorialReal();
 
             DpFiltroDesde.SelectedDate = DateTime.Today.AddDays(-30);
             DpFiltroHasta.SelectedDate = DateTime.Today;
@@ -39,6 +49,8 @@ namespace MiPOS.Vistas
             ActualizarKpisSuperiores();
             OcultarPanelFormulario();
         }
+
+        private void OnInventarioActualizadoGlobal() => Dispatcher.Invoke(RecargarProductosDesdeBd);
 
         // =========================================================================
         // CONTROL DE VISIBILIDAD DEL PANEL IZQUIERDO (AÑADIR / EDITAR)
@@ -63,6 +75,7 @@ namespace MiPOS.Vistas
             if (_folioEnEdicion is not null)
                 LimpiarFormulario();
 
+            RecargarProductosDesdeBd();
             MostrarPanelFormulario();
             TxtBuscarProducto.Focus();
         }
@@ -73,69 +86,60 @@ namespace MiPOS.Vistas
             OcultarPanelFormulario();
         }
 
-        private void CargarCatalogoYDatosEjemplo()
+        private void RecargarProductosDesdeBd()
         {
-            // Catálogo de muestra (conectar aquí a tu consulta real de Productos / Inventario)
-            _catalogoProductos.AddRange(new[]
-            {
-                new ProductoInventario("BEB-001", "7501055300075", "Coca cola de 600ML", 48m, 13.50m, "Bebidas Nacionales", false),
-                new ProductoInventario("PAN-014", "7501001000011", "Pan dulce artesanal", 25m, 11.00m, "Panificadora Del Sur", false),
-                new ProductoInventario("LAC-008", "7501001000073", "Yogurt griego natural 150g", 18m, 16.20m, "Lácteos del Sur", false),
-                new ProductoInventario("FRU-002", "2000000001024", "Manzana roja (Granel kg)", 32.500m, 28.00m, "Huerta Chiapas", true),
-                new ProductoInventario("BOT-005", "7501001000028", "Cacahuates japoneses 100g", 60m, 9.80m, "Distribuidora Alianza", false),
-                new ProductoInventario("SEM-011", "2000000001154", "Frijol negro (Granel kg)", 85.000m, 24.50m, "Granos del Sureste", true)
-            });
+            _catalogoProductos.Clear();
+            var productosBd = _repoProductos.Buscar("") ?? new List<Producto>();
 
-            // Registros de muestra iniciales
-            RegistrarFolioInicial(new FolioMerma
+            foreach (var p in productosBd)
             {
-                Folio = GenerarSiguienteFolio(),
-                Fecha = DateTime.Today.AddDays(-2),
-                Estado = "Activa (Pérdida)",
-                Items = new List<LineaMerma>
-                {
-                    new() { Sku = "BEB-001", NombreProducto = "Coca cola de 600ML", Cantidad = 4, CostoUnitario = 13.50m, Motivo = "Dañado / Roto", Detalle = "Caja caída en bodega", EsGranel = false }
-                }
-            });
-
-            RegistrarFolioInicial(new FolioMerma
-            {
-                Folio = GenerarSiguienteFolio(),
-                Fecha = DateTime.Today.AddDays(-1),
-                Estado = "Pendiente reposición",
-                Items = new List<LineaMerma>
-                {
-                    new() { Sku = "LAC-008", NombreProducto = "Yogurt griego natural 150g", Cantidad = 6, CostoUnitario = 16.20m, Motivo = "Defecto de fábrica", Detalle = "Sellos abiertos de origen", EsGranel = false },
-                    new() { Sku = "PAN-014", NombreProducto = "Pan dulce artesanal", Cantidad = 3, CostoUnitario = 11.00m, Motivo = "Defecto de fábrica", Detalle = "Empaque aplastado", EsGranel = false }
-                }
-            });
-
-            RegistrarFolioInicial(new FolioMerma
-            {
-                Folio = GenerarSiguienteFolio(),
-                Fecha = DateTime.Today,
-                Estado = "Repuesta por proveedor",
-                Items = new List<LineaMerma>
-                {
-                    new() { Sku = "BOT-005", NombreProducto = "Cacahuates japoneses 100g", Cantidad = 10, CostoUnitario = 9.80m, Motivo = "Caducado", Detalle = "Cambio físico con preventa", EsGranel = false }
-                }
-            });
-        }
-
-        private void RegistrarFolioInicial(FolioMerma folio)
-        {
-            if (DescuentaStock(folio.Estado))
-            {
-                foreach (var item in folio.Items)
-                {
-                    var prod = _catalogoProductos.FirstOrDefault(p => p.Sku == item.Sku);
-                    if (prod is not null) prod.Stock = Math.Max(0, prod.Stock - item.Cantidad);
-                }
+                _catalogoProductos.Add(new ProductoInventario(
+                    productoId: p.Id,
+                    sku: p.CodigoBarras,
+                    codigoBarras: p.CodigoBarras,
+                    nombre: p.Nombre,
+                    stock: p.StockActual,
+                    costoUnitario: p.CostoPromedio,
+                    proveedor: "Catálogo activo",
+                    esGranel: p.EsGranel,
+                    entidad: p));
             }
-            _folios.Insert(0, folio);
         }
 
-        private string GenerarSiguienteFolio() => $"MRM-{_consecutivoFolio++:D4}";
+        private void CargarCatalogoYHistorialReal()
+        {
+            RecargarProductosDesdeBd();
+
+            // Reconstruir historial persistido desde SincronizacionPosService
+            var congeladas = SincronizacionPosService.ObtenerProductosCongeladosMerma();
+            foreach (var grupo in congeladas.GroupBy(m => m.FolioMerma).OrderBy(g => g.Min(x => x.Fecha)))
+            {
+                var primero = grupo.First();
+                _folios.Insert(0, new FolioMerma
+                {
+                    Folio = grupo.Key,
+                    Fecha = primero.Fecha,
+                    Estado = "Activa (Pérdida)",
+                    Items = grupo.Select(g =>
+                    {
+                        var prod = _catalogoProductos.FirstOrDefault(p => p.ProductoId == g.ProductoId);
+                        return new LineaMerma
+                        {
+                            ProductoId = g.ProductoId,
+                            Sku = g.Codigo,
+                            NombreProducto = g.NombreProducto,
+                            Cantidad = g.Cantidad,
+                            CostoUnitario = g.CostoUnitario,
+                            Motivo = g.Motivo,
+                            Detalle = g.Estado,
+                            EsGranel = prod?.EsGranel ?? false
+                        };
+                    }).ToList()
+                });
+            }
+
+            _consecutivoFolio = _folios.Count + 1;
+        }
 
         // =========================================================================
         // 1. BUSCADOR PREDICTIVO / ESCÁNER DE CÓDIGO DE BARRAS
@@ -172,7 +176,6 @@ namespace MiPOS.Vistas
                 string texto = TxtBuscarProducto.Text.Trim();
                 if (string.IsNullOrEmpty(texto)) return;
 
-                // Coincidencia exacta por código de barras o SKU (soporte lector)
                 var elegido = _catalogoProductos.FirstOrDefault(p =>
                                   string.Equals(p.CodigoBarras, texto, StringComparison.OrdinalIgnoreCase) ||
                                   string.Equals(p.Sku, texto, StringComparison.OrdinalIgnoreCase))
@@ -220,13 +223,12 @@ namespace MiPOS.Vistas
 
         private decimal ObtenerStockDisponibleParaCaptura(ProductoInventario prod)
         {
-            // Stock actual en catálogo + lo que tenía reservado el folio si estamos editando - lo ya agregado en esta sesión
             decimal stockBase = prod.Stock;
             if (_folioEnEdicion is not null && DescuentaStock(_folioEnEdicion.Estado))
             {
-                stockBase += _folioEnEdicion.Items.Where(i => i.Sku == prod.Sku).Sum(i => i.Cantidad);
+                stockBase += _folioEnEdicion.Items.Where(i => i.ProductoId == prod.ProductoId).Sum(i => i.Cantidad);
             }
-            decimal yaEnTicketActual = _itemsFolioActual.Where(i => i.Sku == prod.Sku).Sum(i => i.Cantidad);
+            decimal yaEnTicketActual = _itemsFolioActual.Where(i => i.ProductoId == prod.ProductoId).Sum(i => i.Cantidad);
             return Math.Max(0, stockBase - yaEnTicketActual);
         }
 
@@ -268,7 +270,6 @@ namespace MiPOS.Vistas
             decimal impacto = cantidad * _productoSeleccionado.CostoUnitario;
             TxtImpactoItem.Text = impacto.ToString("C2");
 
-            // Si el estado seleccionado descuenta inventario, validamos contra el stock disponible
             string estadoSeleccionado = ObtenerTextoCombo(CboEstadoMerma);
             if (DescuentaStock(estadoSeleccionado) && cantidad > disponible)
             {
@@ -305,8 +306,7 @@ namespace MiPOS.Vistas
             string motivo = ObtenerTextoCombo(CboMotivoMerma);
             string detalle = TxtDetalleMerma.Text.Trim();
 
-            // Si ya existe el mismo producto con el mismo motivo, acumulamos cantidad
-            var existente = _itemsFolioActual.FirstOrDefault(x => x.Sku == _productoSeleccionado.Sku && x.Motivo == motivo);
+            var existente = _itemsFolioActual.FirstOrDefault(x => x.ProductoId == _productoSeleccionado.ProductoId && x.Motivo == motivo);
             if (existente is not null)
             {
                 existente.Cantidad += cantidad;
@@ -318,6 +318,7 @@ namespace MiPOS.Vistas
             {
                 _itemsFolioActual.Add(new LineaMerma
                 {
+                    ProductoId = _productoSeleccionado.ProductoId,
                     Sku = _productoSeleccionado.Sku,
                     NombreProducto = _productoSeleccionado.Nombre,
                     Cantidad = cantidad,
@@ -328,7 +329,6 @@ namespace MiPOS.Vistas
                 });
             }
 
-            // Actualizar stock mostrado en la tarjeta de producto y limpiar captura de línea
             decimal nuevoDisp = ObtenerStockDisponibleParaCaptura(_productoSeleccionado);
             TxtInfoStock.Text = _productoSeleccionado.EsGranel ? $"{nuevoDisp:0.###} kg" : $"{nuevoDisp:0} pzas";
             TxtDetalleMerma.Clear();
@@ -345,7 +345,7 @@ namespace MiPOS.Vistas
             _itemsFolioActual.Remove(linea);
             ActualizarTotalesFolioActual();
 
-            if (_productoSeleccionado is not null && _productoSeleccionado.Sku == linea.Sku)
+            if (_productoSeleccionado is not null && _productoSeleccionado.ProductoId == linea.ProductoId)
             {
                 decimal disp = ObtenerStockDisponibleParaCaptura(_productoSeleccionado);
                 TxtInfoStock.Text = _productoSeleccionado.EsGranel ? $"{disp:0.###} kg" : $"{disp:0} pzas";
@@ -372,9 +372,9 @@ namespace MiPOS.Vistas
             string estado = ObtenerTextoCombo(CboEstadoMerma);
             TxtDescripcionEstado.Text = estado switch
             {
-                "Activa (Pérdida)" => "Descuenta stock del inventario y suma el monto a 'Pérdida neta'.",
-                "Pendiente reposición" => "Descuenta stock del inventario y marca el folio como pendiente de reposición por proveedor.",
-                "Repuesta por proveedor" => "Reingresa el stock al inventario (o no descuenta) y suma el monto a 'Repuesto por proveedor'.",
+                "Activa (Pérdida)" => "Descuenta stock en SQLite, envía el artículo a Catálogo -> Mermas ('Congelado por Merma') y suma a 'Pérdida neta'.",
+                "Pendiente reposición" => "Descuenta stock en SQLite, congela el artículo por merma y lo marca pendiente de reposición por proveedor.",
+                "Repuesta por proveedor" => "Reingresa el stock al inventario y suma el monto a 'Repuesto por proveedor'.",
                 "Cancelada" => "Revierte cualquier descuento de inventario y suma el monto a 'Mermas canceladas'.",
                 _ => string.Empty
             };
@@ -386,7 +386,6 @@ namespace MiPOS.Vistas
 
         private void BtnGuardarFolio_Click(object sender, RoutedEventArgs e)
         {
-            // Si el usuario no presionó "+ Agregar al folio" pero tiene un producto válido listo, lo agregamos automáticamente
             if (_itemsFolioActual.Count == 0 && _productoSeleccionado is not null && RecalcularImpactoYValidarStock())
             {
                 BtnAgregarAlFolio_Click(sender, e);
@@ -401,49 +400,76 @@ namespace MiPOS.Vistas
             }
 
             string nuevoEstado = ObtenerTextoCombo(CboEstadoMerma);
+            int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
 
-            // 1. Si estamos editando, primero revertir el impacto de inventario anterior
+            // Si estamos editando, revertir stock anterior en SQLite si aplicaba
             if (_folioEnEdicion is not null && DescuentaStock(_folioEnEdicion.Estado))
             {
                 foreach (var itemAnt in _folioEnEdicion.Items)
                 {
-                    var prod = _catalogoProductos.FirstOrDefault(p => p.Sku == itemAnt.Sku);
-                    if (prod is not null) prod.Stock += itemAnt.Cantidad;
+                    _ = _repoMovimientos.RegistrarIngresoMercancia(
+                        productoId: itemAnt.ProductoId,
+                        cantidad: itemAnt.Cantidad,
+                        costoUnitario: itemAnt.CostoUnitario,
+                        usuarioId: usuarioId,
+                        referenciaDocumento: $"REV-MERMA-{_folioEnEdicion.Folio}-{Guid.NewGuid():N}".Substring(0, 24));
                 }
+                RecargarProductosDesdeBd();
             }
 
-            // 2. Validar stock final si el nuevo estado descuenta inventario
+            // Validar stock final si el nuevo estado descuenta inventario
             if (DescuentaStock(nuevoEstado))
             {
-                foreach (var grupo in _itemsFolioActual.GroupBy(i => i.Sku))
+                foreach (var grupo in _itemsFolioActual.GroupBy(i => i.ProductoId))
                 {
-                    var prod = _catalogoProductos.FirstOrDefault(p => p.Sku == grupo.Key);
+                    var prod = _catalogoProductos.FirstOrDefault(p => p.ProductoId == grupo.Key);
                     decimal requerido = grupo.Sum(x => x.Cantidad);
                     if (prod is not null && requerido > prod.Stock)
                     {
-                        // Restaurar si estábamos editando y falló validación
-                        if (_folioEnEdicion is not null && DescuentaStock(_folioEnEdicion.Estado))
-                        {
-                            foreach (var itemAnt in _folioEnEdicion.Items)
-                            {
-                                var pRest = _catalogoProductos.FirstOrDefault(p => p.Sku == itemAnt.Sku);
-                                if (pRest is not null) pRest.Stock -= itemAnt.Cantidad;
-                            }
-                        }
-
                         MessageBox.Show($"Stock insuficiente para '{prod.Nombre}'. Disponible: {prod.Stock:0.###}.",
                             "Stock insuficiente", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                 }
 
-                // Aplicar descuento de stock
+                // Persistir cada partida en SQLite y enviar a Catálogo -> Mermas ("Congelado por Merma")
                 foreach (var itemNuevo in _itemsFolioActual)
                 {
-                    var prod = _catalogoProductos.FirstOrDefault(p => p.Sku == itemNuevo.Sku);
-                    if (prod is not null) prod.Stock = Math.Max(0, prod.Stock - itemNuevo.Cantidad);
+                    var prod = _catalogoProductos.FirstOrDefault(p => p.ProductoId == itemNuevo.ProductoId);
+                    if (prod is null) continue;
+
+                    string motivoCompleto = string.IsNullOrWhiteSpace(itemNuevo.Detalle)
+                        ? itemNuevo.Motivo
+                        : $"{itemNuevo.Motivo} ({itemNuevo.Detalle})";
+
+                    var resMerma = SincronizacionPosService.RegistrarMermaProducto(
+                        producto: prod.Entidad,
+                        cantidad: itemNuevo.Cantidad,
+                        motivo: motivoCompleto,
+                        usuarioId: usuarioId,
+                        requiereReposicionProveedor: nuevoEstado == "Pendiente reposición");
+
+                    if (!resMerma.Exitoso)
+                    {
+                        MessageBox.Show(resMerma.Mensaje, "Error al registrar merma", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
                 }
             }
+            else if (_folioEnEdicion is not null && nuevoEstado == "Repuesta por proveedor" && !DescuentaStock(_folioEnEdicion.Estado))
+            {
+                foreach (var itemNuevo in _itemsFolioActual)
+                {
+                    _ = _repoMovimientos.RegistrarIngresoMercancia(
+                        productoId: itemNuevo.ProductoId,
+                        cantidad: itemNuevo.Cantidad,
+                        costoUnitario: itemNuevo.CostoUnitario,
+                        usuarioId: usuarioId,
+                        referenciaDocumento: $"REP-PROV-{Guid.NewGuid():N}".Substring(0, 20));
+                }
+            }
+
+            RecargarProductosDesdeBd();
 
             if (_folioEnEdicion is null)
             {
@@ -589,7 +615,6 @@ namespace MiPOS.Vistas
                 : $"{pendientesCount} folios pendientes de reposición";
         }
 
-        // Acción 1: Ver / Imprimir Ticket
         private void BtnVerTicketFila_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not FrameworkElement { DataContext: FolioMerma folio }) return;
@@ -649,7 +674,6 @@ namespace MiPOS.Vistas
 
         private void BtnCerrarModalTicket_Click(object sender, RoutedEventArgs e) => ModalTicket.Visibility = Visibility.Collapsed;
 
-        // Acción 2: Editar / Cambiar Estado (despliega el formulario izquierdo)
         private void BtnEditarFila_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not FrameworkElement { DataContext: FolioMerma folio }) return;
@@ -665,26 +689,46 @@ namespace MiPOS.Vistas
             ActualizarTotalesFolioActual();
             MostrarPanelFormulario();
 
-            // Precargar el primer producto en la tarjeta informativa para referencia rápida
             var primerItem = folio.Items.FirstOrDefault();
             if (primerItem is not null)
             {
-                var prod = _catalogoProductos.FirstOrDefault(p => p.Sku == primerItem.Sku);
+                var prod = _catalogoProductos.FirstOrDefault(p => p.ProductoId == primerItem.ProductoId);
                 if (prod is not null) SeleccionarProducto(prod);
             }
         }
 
-        // Acción 3: Eliminar con Credencial de Administrador
         private void BtnEliminarFila_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not FrameworkElement { DataContext: FolioMerma folio }) return;
 
-            _folioPendienteEliminar = folio;
-            TxtMensajeAdminEliminar.Text = $"Vas a eliminar el folio {folio.Folio} ({folio.ImpactoTotal:C2}). Ingresa la contraseña/PIN de administrador:";
-            PwdAdmin.Clear();
-            TxtErrorAdmin.Visibility = Visibility.Collapsed;
-            ModalCredencialAdmin.Visibility = Visibility.Visible;
-            PwdAdmin.Focus();
+            if (!AutorizacionAdminService.SolicitarAutorizacion(this,
+                    $"Autoriza eliminar el folio de merma {folio.Folio} ({folio.ImpactoTotal:C2}) y revertir su stock."))
+                return;
+
+            int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
+            if (DescuentaStock(folio.Estado))
+            {
+                foreach (var item in folio.Items)
+                {
+                    _ = _repoMovimientos.RegistrarIngresoMercancia(
+                        productoId: item.ProductoId,
+                        cantidad: item.Cantidad,
+                        costoUnitario: item.CostoUnitario,
+                        usuarioId: usuarioId,
+                        referenciaDocumento: $"DEL-MERMA-{folio.Folio}-{Guid.NewGuid():N}".Substring(0, 24));
+                }
+                RecargarProductosDesdeBd();
+            }
+
+            if (_folioEnEdicion == folio)
+            {
+                LimpiarFormulario();
+                OcultarPanelFormulario();
+            }
+
+            _folios.Remove(folio);
+            AplicarFiltrosHistorial();
+            ActualizarKpisSuperiores();
         }
 
         private void PwdAdmin_KeyDown(object sender, KeyEventArgs e)
@@ -694,42 +738,8 @@ namespace MiPOS.Vistas
 
         private void BtnConfirmarEliminarAdmin_Click(object sender, RoutedEventArgs e)
         {
-            if (_folioPendienteEliminar is null) return;
-
-            // Validar credencial de administrador (conectar aquí a tu validación real de usuarios/PIN admin)
-            string credencial = PwdAdmin.Password.Trim();
-            bool esAdminValido = credencial == "1234" || string.Equals(credencial, "admin", StringComparison.OrdinalIgnoreCase);
-
-            if (!esAdminValido)
-            {
-                TxtErrorAdmin.Visibility = Visibility.Visible;
-                PwdAdmin.SelectAll();
-                PwdAdmin.Focus();
-                return;
-            }
-
-            // Revertir descuento de inventario si el folio eliminado lo había descontado
-            if (DescuentaStock(_folioPendienteEliminar.Estado))
-            {
-                foreach (var item in _folioPendienteEliminar.Items)
-                {
-                    var prod = _catalogoProductos.FirstOrDefault(p => p.Sku == item.Sku);
-                    if (prod is not null) prod.Stock += item.Cantidad;
-                }
-            }
-
-            if (_folioEnEdicion == _folioPendienteEliminar)
-            {
-                LimpiarFormulario();
-                OcultarPanelFormulario();
-            }
-
-            _folios.Remove(_folioPendienteEliminar);
             _folioPendienteEliminar = null;
             ModalCredencialAdmin.Visibility = Visibility.Collapsed;
-
-            AplicarFiltrosHistorial();
-            ActualizarKpisSuperiores();
         }
 
         private void BtnCancelarAdmin_Click(object sender, RoutedEventArgs e)
@@ -745,6 +755,7 @@ namespace MiPOS.Vistas
         // =========================================================================
         private static LineaMerma ClonarLinea(LineaMerma x) => new()
         {
+            ProductoId = x.ProductoId,
             Sku = x.Sku,
             NombreProducto = x.NombreProducto,
             Cantidad = x.Cantidad,
@@ -775,6 +786,7 @@ namespace MiPOS.Vistas
 
         public sealed class ProductoInventario
         {
+            public int ProductoId { get; set; }
             public string Sku { get; set; }
             public string CodigoBarras { get; set; }
             public string Nombre { get; set; }
@@ -782,12 +794,14 @@ namespace MiPOS.Vistas
             public decimal CostoUnitario { get; set; }
             public string Proveedor { get; set; }
             public bool EsGranel { get; set; }
+            public Producto Entidad { get; set; }
 
             public string SubtituloBusqueda =>
-                $"SKU: {Sku} • Stock: {(EsGranel ? $"{Stock:0.###} kg" : $"{Stock:0} pzas")} • Costo: {CostoUnitario:C2} • {Proveedor}";
+                $"SKU: {Sku} • Stock: {(EsGranel ? $"{Stock:0.###} kg" : $"{Stock:0} pzas")} • Costo: {CostoUnitario:C2}";
 
-            public ProductoInventario(string sku, string codigoBarras, string nombre, decimal stock, decimal costoUnitario, string proveedor, bool esGranel)
+            public ProductoInventario(int productoId, string sku, string codigoBarras, string nombre, decimal stock, decimal costoUnitario, string proveedor, bool esGranel, Producto entidad)
             {
+                ProductoId = productoId;
                 Sku = sku;
                 CodigoBarras = codigoBarras;
                 Nombre = nombre;
@@ -795,11 +809,13 @@ namespace MiPOS.Vistas
                 CostoUnitario = costoUnitario;
                 Proveedor = proveedor;
                 EsGranel = esGranel;
+                Entidad = entidad;
             }
         }
 
         public sealed class LineaMerma
         {
+            public int ProductoId { get; set; }
             public string Sku { get; set; } = string.Empty;
             public string NombreProducto { get; set; } = string.Empty;
             public decimal Cantidad { get; set; }

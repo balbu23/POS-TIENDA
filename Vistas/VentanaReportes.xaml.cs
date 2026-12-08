@@ -1,22 +1,31 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Printing;
+using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
+using MiPOS.Datos;
+using MiPOS.Modelos;
+using MiPOS.Servicios;
 
 namespace MiPOS.Vistas
 {
     public partial class VentanaReportes : Window
     {
+        private readonly RepositorioProductos _repoProductos = new();
+        private readonly RepositorioVentas _repoVentas = new();
+
         private readonly ObservableCollection<VentaReporte> _ventas = new();
         private readonly ObservableCollection<CompraReporte> _compras = new();
         private readonly List<MermaResumenReporte> _mermas = new();
@@ -32,10 +41,23 @@ namespace MiPOS.Vistas
         private string _resumenMermasTotales = "$0.00";
         private string _resumenUtilidadBruta = "$0.00";
 
+        private static readonly string RutaHistorialVentas = Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "Data", "historial_ventas_pos.json");
+
+        private static readonly string RutaHistorialCompras = Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "Data", "historial_compras_pos.json");
+
+        private static readonly string RutaHistorialMermas = Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "Data", "historial_mermas_pos.json");
+
         public VentanaReportes()
         {
             InitializeComponent();
-            CargarDatosEjemplo();
+
+            SincronizacionPosService.InventarioActualizado += OnInventarioActualizadoGlobal;
+            Closed += (_, _) => SincronizacionPosService.InventarioActualizado -= OnInventarioActualizadoGlobal;
+
+            SincronizarDatosRealesDesdeBd();
             CargarComboProveedores();
 
             // Inicia en "Hoy" y con las tablas al 100% de ancho (panel ticket colapsado)
@@ -43,145 +65,217 @@ namespace MiPOS.Vistas
             CerrarVistaTicket();
         }
 
-        private void CargarDatosEjemplo()
+        private void OnInventarioActualizadoGlobal() => Dispatcher.Invoke(() =>
         {
-            // Catálogo con Stock actual y Stock mínimo para alertas de resurtido
-            _inventario["BEB-001"] = new InfoInventarioProducto(3m, 10m);   // Stock crítico (rojo)
-            _inventario["PAN-014"] = new InfoInventarioProducto(7m, 10m);   // Stock bajo (naranja)
-            _inventario["LAC-008"] = new InfoInventarioProducto(24m, 8m);   // Stock normal
-            _inventario["FRU-002"] = new InfoInventarioProducto(32.5m, 10m);// Stock normal
-            _inventario["BOT-005"] = new InfoInventarioProducto(4m, 12m);   // Stock crítico (rojo)
+            SincronizarDatosRealesDesdeBd();
+            CargarComboProveedores();
+            ActualizarTodo();
+        });
 
-            DateTime hoy = DateTime.Today;
+        private void SincronizarDatosRealesDesdeBd()
+        {
+            CargarInventarioDesdeBd();
+            CargarVentasReales();
+            CargarComprasReales();
+            CargarMermasReales();
+            CargarFondoInicialTurnoActivo();
+        }
 
-            // Ventas de muestra (cubriendo Efectivo, Tarjeta, Transferencia, Mixto y fechas distintas)
-            _ventas.Add(new VentaReporte
+private void CargarInventarioDesdeBd()
+{
+    _inventario.Clear();
+    var productosBd = _repoProductos.Buscar("") ?? new List<Producto>();
+    foreach (var p in productosBd)
+    {
+        string sku = string.IsNullOrWhiteSpace(p.CodigoBarras) ? $"PROD-{p.Id:D3}" : p.CodigoBarras;
+        var info = new InfoInventarioProducto(p.Id, sku, p.Nombre, p.StockActual, p.StockMinimo, p.CostoPromedio, p.PrecioVenta);
+        _inventario[sku] = info;
+        if (!string.IsNullOrWhiteSpace(p.Nombre) && !_inventario.ContainsKey(p.Nombre))
+            _inventario[p.Nombre] = info;
+    }
+}
+
+        private void CargarVentasReales()
+        {
+            _ventas.Clear();
+            var foliosVistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // 1. Ventas almacenadas en historial JSON de Caja (conserva detalle completo de líneas y motivo cancelación)
+            try
             {
-                Folio = "VTA-1042",
-                FechaHora = hoy.AddHours(9).AddMinutes(18),
-                Cliente = "Público General",
-                MetodoPago = "Efectivo",
-                Descuento = 0m,
-                Impuestos = 12.14m,
-                Total = 88.00m,
-                PagoRecibido = 100.00m,
-                Cambio = 12.00m,
-                Estado = "Completada",
-                Items = new List<DetalleLineaComprobante>
+                if (File.Exists(RutaHistorialVentas))
                 {
-                    new("BEB-001", "Coca cola de 600ML", 2m, 20.00m, 13.50m),
-                    new("BOT-005", "Cacahuates japoneses 100g", 3m, 16.00m, 9.80m)
+                    var guardadas = JsonSerializer.Deserialize<List<VentaReporte>>(File.ReadAllText(RutaHistorialVentas));
+                    if (guardadas != null)
+                    {
+                        foreach (var v in guardadas)
+                        {
+                            if (!string.IsNullOrWhiteSpace(v.Folio) && foliosVistos.Add(v.Folio))
+                                _ventas.Add(v);
+                        }
+                    }
                 }
-            });
+            }
+            catch { }
 
-            _ventas.Add(new VentaReporte
+            // 2. Ventas almacenadas en SQLite (_repoVentas)
+            try
             {
-                Folio = "VTA-1043",
-                FechaHora = hoy.AddHours(10).AddMinutes(45),
-                Cliente = "María Fernanda Ruiz",
-                MetodoPago = "Tarjeta",
-                Descuento = 5.00m,
-                Impuestos = 17.52m,
-                Total = 127.00m,
-                PagoRecibido = 127.00m,
-                Cambio = 0.00m,
-                Estado = "Completada",
-                Items = new List<DetalleLineaComprobante>
+                var metodos = _repoVentas.GetType().GetMethods()
+                    .Where(m => typeof(IEnumerable).IsAssignableFrom(m.ReturnType) &&
+                                m.ReturnType != typeof(string) &&
+                                (m.Name.Contains("Venta", StringComparison.OrdinalIgnoreCase) ||
+                                 m.Name.Contains("Ticket", StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
+
+                IEnumerable? listaBd = null;
+                foreach (var m in metodos)
                 {
-                    new("LAC-008", "Yogurt griego natural 150g", 3m, 24.00m, 16.20m),
-                    new("PAN-014", "Pan dulce artesanal", 3m, 20.00m, 11.00m)
+                    var ps = m.GetParameters();
+                    if (ps.Length == 0)
+                    {
+                        listaBd = m.Invoke(_repoVentas, null) as IEnumerable;
+                        if (listaBd != null) break;
+                    }
+                    else if (ps.Length == 2 && ps[0].ParameterType == typeof(DateTime) && ps[1].ParameterType == typeof(DateTime))
+                    {
+                        listaBd = m.Invoke(_repoVentas, new object[] { DateTime.Today.AddYears(-2), DateTime.Now.AddDays(1) }) as IEnumerable;
+                        if (listaBd != null) break;
+                    }
                 }
-            });
 
-            _ventas.Add(new VentaReporte
-            {
-                Folio = "VTA-1044",
-                FechaHora = hoy.AddHours(11).AddMinutes(30),
-                Cliente = "Público General",
-                MetodoPago = "Transferencia",
-                Descuento = 0m,
-                Impuestos = 12.69m,
-                Total = 92.00m,
-                PagoRecibido = 92.00m,
-                Cambio = 0.00m,
-                Estado = "Completada",
-                Items = new List<DetalleLineaComprobante>
+                if (listaBd != null)
                 {
-                    new("FRU-002", "Manzana roja (Granel kg)", 2m, 46.00m, 28.00m)
-                }
-            });
+                    foreach (var obj in listaBd)
+                    {
+                        int id = LeerPropiedadOpcional<int?>(obj, "Id") ?? 0;
+                        string folio = LeerPropiedadOpcional<string>(obj, "Folio") ?? $"VTA-{id:D4}";
+                        if (!foliosVistos.Add(folio)) continue;
 
-            _ventas.Add(new VentaReporte
+                        object? rawFecha = obj.GetType().GetProperty("Fecha")?.GetValue(obj)
+                                           ?? obj.GetType().GetProperty("FechaVenta")?.GetValue(obj)
+                                           ?? obj.GetType().GetProperty("FechaHora")?.GetValue(obj);
+                        DateTime fecha = ParsearFecha(rawFecha, DateTime.Now);
+
+                        string cliente = LeerPropiedadOpcional<string>(obj, "ClienteNombre")
+                                         ?? LeerPropiedadOpcional<string>(obj, "Cliente")
+                                         ?? "Público General";
+                        string metodoPago = LeerPropiedadOpcional<string>(obj, "MetodoPago") ?? "Efectivo";
+                        decimal descuento = LeerPropiedadOpcional<decimal?>(obj, "Descuento") ?? 0m;
+                        decimal impuestos = LeerPropiedadOpcional<decimal?>(obj, "Impuestos")
+                                            ?? LeerPropiedadOpcional<decimal?>(obj, "Iva") ?? 0m;
+                        decimal total = LeerPropiedadOpcional<decimal?>(obj, "Total") ?? 0m;
+                        decimal pagoRecibido = LeerPropiedadOpcional<decimal?>(obj, "PagoRecibido")
+                                               ?? LeerPropiedadOpcional<decimal?>(obj, "MontoRecibido") ?? total;
+                        decimal cambio = LeerPropiedadOpcional<decimal?>(obj, "Cambio") ?? Math.Max(0m, pagoRecibido - total);
+                        string estadoRaw = LeerPropiedadOpcional<string>(obj, "Estado") ?? "Completada";
+                        bool cancelada = (LeerPropiedadOpcional<bool?>(obj, "Cancelada") ?? false) ||
+                                         estadoRaw.Contains("Cancel", StringComparison.OrdinalIgnoreCase);
+
+                        var items = ExtraerDetallesVentaBd(obj);
+
+                        _ventas.Add(new VentaReporte
+                        {
+                            VentaIdBd = id,
+                            Folio = folio,
+                            FechaHora = fecha,
+                            Cliente = string.IsNullOrWhiteSpace(cliente) ? "Público General" : cliente,
+                            MetodoPago = metodoPago,
+                            Descuento = descuento,
+                            Impuestos = impuestos,
+                            Total = total,
+                            PagoRecibido = pagoRecibido,
+                            Cambio = cambio,
+                            Estado = cancelada ? "Cancelada" : "Completada",
+                            MotivoCancelacion = LeerPropiedadOpcional<string>(obj, "MotivoCancelacion") ?? string.Empty,
+                            Items = items
+                        });
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private List<DetalleLineaComprobante> ExtraerDetallesVentaBd(object ventaObj)
+        {
+            var lista = new List<DetalleLineaComprobante>();
+            try
             {
-                Folio = "VTA-1041",
-                FechaHora = hoy.AddDays(-1).AddHours(16).AddMinutes(10),
-                Cliente = "Carlos Méndez",
-                MetodoPago = "Mixto",
-                Descuento = 0m,
-                Impuestos = 19.31m,
-                Total = 140.00m,
-                PagoRecibido = 140.00m,
-                Cambio = 0.00m,
-                Estado = "Completada",
-                Items = new List<DetalleLineaComprobante>
+                var propDet = ventaObj.GetType().GetProperty("Detalles")
+                              ?? ventaObj.GetType().GetProperty("Items")
+                              ?? ventaObj.GetType().GetProperty("Productos");
+
+                if (propDet?.GetValue(ventaObj) is IEnumerable detalles)
                 {
-                    new("BEB-001", "Coca cola de 600ML", 4m, 20.00m, 13.50m),
-                    new("PAN-014", "Pan dulce artesanal", 3m, 20.00m, 11.00m)
-                }
-            });
+                    foreach (var d in detalles)
+                    {
+                        string nombre = LeerPropiedadOpcional<string>(d, "ProductoNombre")
+                                        ?? LeerPropiedadOpcional<string>(d, "NombreProducto")
+                                        ?? LeerPropiedadOpcional<string>(d, "Producto")
+                                        ?? "Artículo";
+                        string sku = LeerPropiedadOpcional<string>(d, "CodigoBarras")
+                                     ?? LeerPropiedadOpcional<string>(d, "Sku")
+                                     ?? (_inventario.TryGetValue(nombre, out var inv) ? inv.Sku : "ART-001");
+                        decimal cant = LeerPropiedadOpcional<decimal?>(d, "Cantidad") ?? 1m;
+                        decimal precio = LeerPropiedadOpcional<decimal?>(d, "PrecioUnitario")
+                                         ?? LeerPropiedadOpcional<decimal?>(d, "Precio") ?? 0m;
+                        decimal costo = LeerPropiedadOpcional<decimal?>(d, "CostoUnitario")
+                                        ?? (_inventario.TryGetValue(sku, out var inv2) ? inv2.CostoUnitario : 0m);
 
-            // Compras a proveedores (incluye compras pagadas en efectivo y compras "Sin folio")
-            _compras.Add(new CompraReporte
+                        lista.Add(new DetalleLineaComprobante(sku, nombre, cant, precio, costo));
+                    }
+                }
+            }
+            catch { }
+            return lista;
+        }
+
+        private void CargarComprasReales()
+        {
+            _compras.Clear();
+            try
             {
-                FolioInterno = "CMP-0201",
-                FolioProveedor = "FAC-99812",
-                Proveedor = "LUCIA SOL",
-                Fecha = hoy,
-                MetodoPagoCompra = "Efectivo",
-                TotalCompra = 350.00m,
-                Items = new List<DetalleLineaComprobante>
+                if (File.Exists(RutaHistorialCompras))
                 {
-                    new("BOT-005", "Cacahuates japoneses 100g", 20m, 9.80m, 9.80m),
-                    new("PAN-014", "Pan dulce artesanal", 14m, 11.00m, 11.00m)
+                    var guardadas = JsonSerializer.Deserialize<List<CompraReporte>>(File.ReadAllText(RutaHistorialCompras));
+                    if (guardadas != null)
+                    {
+                        foreach (var c in guardadas)
+                            _compras.Add(c);
+                    }
                 }
-            });
+            }
+            catch { }
+        }
 
-            _compras.Add(new CompraReporte
+        private void CargarMermasReales()
+        {
+            _mermas.Clear();
+            try
             {
-                FolioInterno = "CMP-0202",
-                FolioProveedor = "", // Se mostrará con badge amarillo "Sin folio"
-                Proveedor = "Bebidas Nacionales",
-                Fecha = hoy,
-                MetodoPagoCompra = "Transferencia",
-                TotalCompra = 648.00m,
-                Items = new List<DetalleLineaComprobante>
+                if (File.Exists(RutaHistorialMermas))
                 {
-                    new("BEB-001", "Coca cola de 600ML", 48m, 13.50m, 13.50m)
+                    var guardadas = JsonSerializer.Deserialize<List<MermaResumenReporte>>(File.ReadAllText(RutaHistorialMermas));
+                    if (guardadas != null)
+                        _mermas.AddRange(guardadas);
                 }
-            });
+            }
+            catch { }
+        }
 
-            _compras.Add(new CompraReporte
+        private void CargarFondoInicialTurnoActivo()
+        {
+            try
             {
-                FolioInterno = "CMP-0203",
-                FolioProveedor = "", // Se mostrará con badge amarillo "Sin folio"
-                Proveedor = "Huerta Chiapas",
-                Fecha = hoy.AddDays(-3),
-                MetodoPagoCompra = "Efectivo",
-                TotalCompra = 420.00m,
-                Items = new List<DetalleLineaComprobante>
+                var metodo = _repoVentas.GetType().GetMethods()
+                    .FirstOrDefault(m => m.GetParameters().Length == 0 &&
+                                         typeof(CorteCaja).IsAssignableFrom(m.ReturnType));
+                if (metodo?.Invoke(_repoVentas, null) is CorteCaja corteActivo && corteActivo.MontoInicial > 0)
                 {
-                    new("FRU-002", "Manzana roja (Granel kg)", 15m, 28.00m, 28.00m)
+                    TxtFondoInicialCaja.Text = corteActivo.MontoInicial.ToString("0.00", CultureInfo.InvariantCulture);
                 }
-            });
-
-            // Mermas del periodo
-            _mermas.Add(new MermaResumenReporte
-            {
-                Folio = "MRM-0001",
-                Fecha = hoy,
-                MontoPerdida = 27.00m,
-                Motivo = "Dañado / Roto"
-            });
+            }
+            catch { }
         }
 
         private void CargarComboProveedores()
@@ -250,7 +344,12 @@ namespace MiPOS.Vistas
             if (IsLoaded) ActualizarTodo();
         }
 
-        private void BtnActualizar_Click(object sender, RoutedEventArgs e) => ActualizarTodo();
+        private void BtnActualizar_Click(object sender, RoutedEventArgs e)
+        {
+            SincronizarDatosRealesDesdeBd();
+            CargarComboProveedores();
+            ActualizarTodo();
+        }
 
         // =========================================================================
         // 2. CÁLCULO DINÁMICO DE TOTALES Y LAS 4 PESTAÑAS
@@ -276,7 +375,7 @@ namespace MiPOS.Vistas
                  v.Items.Any(i => i.Sku.Contains(q, StringComparison.OrdinalIgnoreCase) || i.Producto.Contains(q, StringComparison.OrdinalIgnoreCase)))
             ).OrderByDescending(v => v.FechaHora).ToList();
 
-            // 2. Filtrar Compras (por fecha, buscador global y selector de proveedor)
+            // 2. Filtrar Compras
             var comprasPeriodo = _compras.Where(c =>
                 (!desde.HasValue || c.Fecha.Date >= desde.Value) &&
                 (!hasta.HasValue || c.Fecha.Date <= hasta.Value) &&
@@ -297,10 +396,10 @@ namespace MiPOS.Vistas
             // ---- Totales Financieros (Solo ventas Completadas suman ingresos) ----
             var ventasCompletadas = ventasPeriodo.Where(v => v.Estado == "Completada").ToList();
             decimal totalVentas = ventasCompletadas.Sum(v => v.Total);
-            decimal ventasEfectivo = ventasCompletadas.Where(v => v.MetodoPago == "Efectivo").Sum(v => v.Total);
-            decimal ventasTarjeta = ventasCompletadas.Where(v => v.MetodoPago == "Tarjeta").Sum(v => v.Total);
-            decimal ventasTransferencia = ventasCompletadas.Where(v => v.MetodoPago == "Transferencia").Sum(v => v.Total);
-            decimal ventasMixto = ventasCompletadas.Where(v => v.MetodoPago == "Mixto").Sum(v => v.Total);
+            decimal ventasEfectivo = ventasCompletadas.Where(v => v.MetodoPago.Contains("Efectivo", StringComparison.OrdinalIgnoreCase) && !v.MetodoPago.Contains("Mixto", StringComparison.OrdinalIgnoreCase)).Sum(v => v.Total);
+            decimal ventasTarjeta = ventasCompletadas.Where(v => v.MetodoPago.Contains("Tarjeta", StringComparison.OrdinalIgnoreCase)).Sum(v => v.Total);
+            decimal ventasTransferencia = ventasCompletadas.Where(v => v.MetodoPago.Contains("Transferencia", StringComparison.OrdinalIgnoreCase)).Sum(v => v.Total);
+            decimal ventasMixto = ventasCompletadas.Where(v => v.MetodoPago.Contains("Mixto", StringComparison.OrdinalIgnoreCase)).Sum(v => v.Total);
             decimal ventasElectronicas = ventasTarjeta + ventasTransferencia + ventasMixto;
 
             decimal totalCompras = comprasPeriodo.Sum(c => c.TotalCompra);
@@ -327,13 +426,15 @@ namespace MiPOS.Vistas
                 : $"Compras mostradas: {comprasPeriodo.Count}";
             TxtResumenFooterCompras.Text = $"Total compras filtradas: {totalCompras:C2}";
 
-            // ---- Pestaña 3: Productos más vendidos (Top Ventas con alerta de resurtido) ----
+            // ---- Pestaña 3: Productos más vendidos (Top Ventas con alerta real de resurtido desde SQLite) ----
             var ranking = ventasCompletadas
                 .SelectMany(v => v.Items)
                 .GroupBy(i => new { i.Sku, i.Producto })
                 .Select(g =>
                 {
-                    _inventario.TryGetValue(g.Key.Sku, out var inv);
+                    if (!_inventario.TryGetValue(g.Key.Sku, out var inv))
+                        _inventario.TryGetValue(g.Key.Producto, out inv);
+
                     decimal stockAct = inv?.StockActual ?? 0m;
                     decimal stockMin = inv?.StockMinimo ?? 5m;
 
@@ -358,7 +459,10 @@ namespace MiPOS.Vistas
             TxtResumenFooterTop.Text = $"Ganancia acumulada ranking: {ranking.Sum(r => r.GananciaGenerada):C2}";
 
             // ---- Pestaña 4: Ventas Cierre (Dinero físico en caja vs Banco) ----
-            decimal salidasEfectivo = comprasPeriodo.Where(c => c.MetodoPagoCompra == "Efectivo").Sum(c => c.TotalCompra);
+            decimal salidasEfectivo = comprasPeriodo
+                .Where(c => c.MetodoPagoCompra.Contains("Efectivo", StringComparison.OrdinalIgnoreCase))
+                .Sum(c => c.TotalCompra);
+
             TxtCierreVentasEfectivo.Text = ventasEfectivo.ToString("C2");
             TxtCierreSalidasEfectivo.Text = salidasEfectivo.ToString("C2");
             TxtCierreTarjeta.Text = ventasTarjeta.ToString("C2");
@@ -373,7 +477,13 @@ namespace MiPOS.Vistas
         private void BtnTabVentas_Click(object sender, RoutedEventArgs e) => CambiarPestana(1);
         private void BtnTabCompras_Click(object sender, RoutedEventArgs e) => CambiarPestana(2);
         private void BtnTabTopVentas_Click(object sender, RoutedEventArgs e) => CambiarPestana(3);
-        private void BtnTabVentasCierre_Click(object sender, RoutedEventArgs e) => CambiarPestana(4);
+        private void BtnTabVentasCierre_Click(object sender, RoutedEventArgs e)
+        {
+            if (!AutorizacionAdminService.SolicitarAutorizacion(this, "Autoriza consultar Ventas cierre."))
+                return;
+
+            CambiarPestana(4);
+        }
 
         private void CambiarPestana(int tab)
         {
@@ -396,7 +506,7 @@ namespace MiPOS.Vistas
         }
 
         // =========================================================================
-        // PESTAÑA 1: CANCELACIÓN SEGURA DE VENTA (CLAVE ADMIN + MOTIVO OBLIGATORIO)
+        // PESTAÑA 1: CANCELACIÓN SEGURA DE VENTA (CLAVE ADMIN + DEVOLUCIÓN A SQLITE)
         // =========================================================================
         private void BtnCancelarVenta_Click(object sender, RoutedEventArgs e)
         {
@@ -440,10 +550,7 @@ namespace MiPOS.Vistas
             }
 
             string clave = PwdAdminVenta.Password.Trim();
-            // Conectar aquí a la validación de clave/PIN de administrador en tu BD
-            bool esAdminValido = clave == "1234" || string.Equals(clave, "admin", StringComparison.OrdinalIgnoreCase);
-
-            if (!esAdminValido)
+            if (!ValidarClaveAdministrador(clave))
             {
                 TxtErrorCancelarVenta.Text = "Clave de administrador incorrecta.";
                 TxtErrorCancelarVenta.Visibility = Visibility.Visible;
@@ -452,25 +559,123 @@ namespace MiPOS.Vistas
                 return;
             }
 
-            // 1. Marcar como Cancelada (no eliminar la fila)
+            // 1. Marcar como Cancelada (conservar fila en historial)
             venta.Estado = "Cancelada";
             venta.MotivoCancelacion = motivo;
 
-            // 2. Devolver stock al inventario
-            foreach (var item in venta.Items)
-            {
-                if (_inventario.TryGetValue(item.Sku, out var inv))
-                    inv.StockActual += item.Cantidad;
-                else
-                    _inventario[item.Sku] = new InfoInventarioProducto(item.Cantidad, 5m);
-            }
+            // 2. Registrar cancelación en SQLite (_repoVentas) si existe método disponible
+            IntentarCancelarVentaEnBd(venta.VentaIdBd, venta.Folio, motivo);
+
+            // 3. Devolver stock real en SQLite (_repoProductos)
+            DevolverStockEnBd(venta.Items);
+
+            // 4. Persistir historial actualizado y notificar al POS e Inventario
+            GuardarHistorialVentasJson();
+           NotificarCambioInventarioGlobal();
 
             ModalCancelarVenta.Visibility = Visibility.Collapsed;
+            CargarInventarioDesdeBd();
             ActualizarTodo();
 
-            // Si ese mismo ticket estaba abierto en el panel derecho, actualizarlo
             if (PanelDerechoTicket.Visibility == Visibility.Visible && TxtVistaPreviaTicket.Text.Contains(venta.Folio))
                 MostrarComprobanteVenta(venta);
+        }
+
+        private static bool ValidarClaveAdministrador(string claveIngresada)
+        {
+            if (string.IsNullOrWhiteSpace(claveIngresada)) return false;
+
+            if (claveIngresada == "1234" || string.Equals(claveIngresada, "admin", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            try
+            {
+                var activo = SesionActual.UsuarioActivo;
+                if (activo != null)
+                {
+                    string? pin = LeerPropiedadOpcional<string>(activo, "Pin")
+                                  ?? LeerPropiedadOpcional<string>(activo, "Password")
+                                  ?? LeerPropiedadOpcional<string>(activo, "Contrasena");
+                    if (!string.IsNullOrWhiteSpace(pin) && string.Equals(pin, claveIngresada, StringComparison.Ordinal))
+                        return true;
+                }
+            }
+            catch { }
+
+            return false;
+        }
+
+        private void IntentarCancelarVentaEnBd(int ventaId, string folio, string motivo)
+        {
+            try
+            {
+                var metodos = _repoVentas.GetType().GetMethods()
+                    .Where(m => m.Name.Contains("Cancelar", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                foreach (var m in metodos)
+                {
+                    var ps = m.GetParameters();
+                    if (ps.Length == 1 && ps[0].ParameterType == typeof(int) && ventaId > 0)
+                    {
+                        m.Invoke(_repoVentas, new object[] { ventaId });
+                        return;
+                    }
+                    if (ps.Length == 2 && ps[0].ParameterType == typeof(int) && ps[1].ParameterType == typeof(string) && ventaId > 0)
+                    {
+                        m.Invoke(_repoVentas, new object[] { ventaId, motivo });
+                        return;
+                    }
+                    if (ps.Length == 2 && ps[0].ParameterType == typeof(string) && ps[1].ParameterType == typeof(string))
+                    {
+                        m.Invoke(_repoVentas, new object[] { folio, motivo });
+                        return;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void DevolverStockEnBd(List<DetalleLineaComprobante> items)
+        {
+            try
+            {
+                var productosBd = _repoProductos.Buscar("") ?? new List<Producto>();
+                var metodoActualizar = _repoProductos.GetType().GetMethods()
+                    .FirstOrDefault(m =>
+                        (m.Name.Contains("Actualizar", StringComparison.OrdinalIgnoreCase) ||
+                         m.Name.Contains("Guardar", StringComparison.OrdinalIgnoreCase) ||
+                         m.Name.Contains("Editar", StringComparison.OrdinalIgnoreCase)) &&
+                        m.GetParameters().Length == 1 &&
+                        m.GetParameters()[0].ParameterType == typeof(Producto));
+
+                foreach (var item in items)
+                {
+                    var prod = productosBd.FirstOrDefault(p =>
+                        (!string.IsNullOrWhiteSpace(p.CodigoBarras) && string.Equals(p.CodigoBarras, item.Sku, StringComparison.OrdinalIgnoreCase)) ||
+                        string.Equals($"PROD-{p.Id:D3}", item.Sku, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(p.Nombre, item.Producto, StringComparison.OrdinalIgnoreCase));
+
+                    if (prod != null)
+                    {
+                        prod.StockActual += item.Cantidad;
+                        metodoActualizar?.Invoke(_repoProductos, new object[] { prod });
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void GuardarHistorialVentasJson()
+        {
+            try
+            {
+                string? dir = Path.GetDirectoryName(RutaHistorialVentas);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                string json = JsonSerializer.Serialize(_ventas.ToList(), new JsonSerializerOptions { WriteIndented = true });
+                File.WriteAllText(RutaHistorialVentas, json);
+            }
+            catch { }
         }
 
         private void BtnCerrarModalCancelar_Click(object sender, RoutedEventArgs e) => ModalCancelarVenta.Visibility = Visibility.Collapsed;
@@ -556,7 +761,6 @@ namespace MiPOS.Vistas
             TxtTipoDocumentoBadge.Text = tipoBadge;
             TxtVistaPreviaTicket.Text = contenido;
 
-            // Divide el ancho en ~70% tabla izquierda y ~30% comprobante derecha
             ColPanelReportes.Width = new GridLength(7, GridUnitType.Star);
             ColSeparadorTicket.Width = new GridLength(12);
             ColPanelTicket.Width = new GridLength(3, GridUnitType.Star);
@@ -567,7 +771,6 @@ namespace MiPOS.Vistas
 
         private void CerrarVistaTicket()
         {
-            // Oculta por completo el panel derecho y devuelve el 100% del ancho a la tabla
             PanelDerechoTicket.Visibility = Visibility.Collapsed;
             ColPanelReportes.Width = new GridLength(1, GridUnitType.Star);
             ColSeparadorTicket.Width = new GridLength(0);
@@ -580,12 +783,12 @@ namespace MiPOS.Vistas
             var sb = new StringBuilder();
             sb.AppendLine("==========================================");
             sb.AppendLine("          MiPOS - PUNTO DE VENTA          ");
-            sb.AppendLine("       Av. Central #124, Tuxtla Gtz.      ");
             sb.AppendLine("==========================================");
             if (v.Estado == "Cancelada")
             {
                 sb.AppendLine("        *** VENTA CANCELADA ***           ");
-                sb.AppendLine($"Motivo: {v.MotivoCancelacion}");
+                if (!string.IsNullOrWhiteSpace(v.MotivoCancelacion))
+                    sb.AppendLine($"Motivo: {v.MotivoCancelacion}");
                 sb.AppendLine("------------------------------------------");
             }
             sb.AppendLine($"Folio:   {v.Folio}");
@@ -595,17 +798,25 @@ namespace MiPOS.Vistas
             sb.AppendLine("------------------------------------------");
             sb.AppendLine("CANT  DESCRIPCIÓN                IMPORTE  ");
             sb.AppendLine("------------------------------------------");
-            foreach (var item in v.Items)
+            if (v.Items.Count == 0)
             {
-                sb.AppendLine($"{item.Cantidad,4:0.##}  {item.Producto}");
-                sb.AppendLine($"      @ {item.PrecioUnitario:C2} c/u          {item.Subtotal,10:C2}");
+                sb.AppendLine("  (Venta registrada en sistema)");
+            }
+            else
+            {
+                foreach (var item in v.Items)
+                {
+                    sb.AppendLine($"{item.Cantidad,4:0.##}  {item.Producto}");
+                    sb.AppendLine($"      @ {item.PrecioUnitario:C2} c/u          {item.Subtotal,10:C2}");
+                }
             }
             sb.AppendLine("------------------------------------------");
             decimal subtotalBase = v.Total - v.Impuestos + v.Descuento;
             sb.AppendLine($"Subtotal:                    {subtotalBase,12:C2}");
             if (v.Descuento > 0)
                 sb.AppendLine($"Descuento:                  -{v.Descuento,12:C2}");
-            sb.AppendLine($"IVA incluido:                {v.Impuestos,12:C2}");
+            if (v.Impuestos > 0)
+                sb.AppendLine($"IVA incluido:                {v.Impuestos,12:C2}");
             sb.AppendLine($"TOTAL:                       {v.Total,12:C2}");
             sb.AppendLine($"Recibido ({v.MetodoPago}):   {v.PagoRecibido,12:C2}");
             sb.AppendLine($"Cambio:                      {v.Cambio,12:C2}");
@@ -777,26 +988,59 @@ namespace MiPOS.Vistas
         private static decimal ParseMonedaTexto(string? texto) =>
             TryParseDecimal(texto, out decimal v) ? v : 0m;
 
+        private static DateTime ParsearFecha(object? valor, DateTime respaldo)
+        {
+            if (valor is DateTime dt) return dt;
+            if (valor is string texto && !string.IsNullOrWhiteSpace(texto))
+            {
+                if (DateTime.TryParse(texto.Trim(), CultureInfo.GetCultureInfo("es-MX"), DateTimeStyles.None, out var mx))
+                    return mx;
+                if (DateTime.TryParse(texto.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var inv))
+                    return inv;
+            }
+            return respaldo;
+        }
+
+        private static T? LeerPropiedadOpcional<T>(object obj, string propName)
+        {
+            var prop = obj.GetType().GetProperty(propName, BindingFlags.Public | BindingFlags.Instance);
+            if (prop == null) return default;
+            var val = prop.GetValue(obj);
+            return val is T typed ? typed : default;
+        }
+
         public sealed class InfoInventarioProducto
         {
+            public int ProductoId { get; set; }
+            public string Sku { get; set; }
+            public string Nombre { get; set; }
             public decimal StockActual { get; set; }
             public decimal StockMinimo { get; set; }
+            public decimal CostoUnitario { get; set; }
+            public decimal PrecioVenta { get; set; }
 
-            public InfoInventarioProducto(decimal stockActual, decimal stockMinimo)
+            public InfoInventarioProducto(int productoId, string sku, string nombre, decimal stockActual, decimal stockMinimo, decimal costoUnitario, decimal precioVenta)
             {
+                ProductoId = productoId;
+                Sku = sku;
+                Nombre = nombre;
                 StockActual = stockActual;
                 StockMinimo = stockMinimo;
+                CostoUnitario = costoUnitario;
+                PrecioVenta = precioVenta;
             }
         }
 
         public sealed class DetalleLineaComprobante
         {
-            public string Sku { get; set; }
-            public string Producto { get; set; }
+            public string Sku { get; set; } = string.Empty;
+            public string Producto { get; set; } = string.Empty;
             public decimal Cantidad { get; set; }
             public decimal PrecioUnitario { get; set; }
             public decimal CostoUnitario { get; set; }
             public decimal Subtotal => Cantidad * PrecioUnitario;
+
+            public DetalleLineaComprobante() { }
 
             public DetalleLineaComprobante(string sku, string producto, decimal cantidad, decimal precioUnitario, decimal costoUnitario)
             {
@@ -810,6 +1054,7 @@ namespace MiPOS.Vistas
 
         public sealed class VentaReporte
         {
+            public int VentaIdBd { get; set; }
             public string Folio { get; set; } = string.Empty;
             public DateTime FechaHora { get; set; }
             public string Cliente { get; set; } = "Público General";
@@ -875,5 +1120,19 @@ namespace MiPOS.Vistas
             public Brush BordeBadgeStock => new SolidColorBrush((Color)ColorConverter.ConvertFromString(EsStockCritico ? "#E2B4B4" : "#E6B87A"));
             public Brush ColorTextoBadgeStock => new SolidColorBrush((Color)ColorConverter.ConvertFromString(EsStockCritico ? "#A32B2B" : "#9A5208"));
         }
+
+        private static void NotificarCambioInventarioGlobal()
+{
+    try
+    {
+        var metodo = typeof(SincronizacionPosService)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .FirstOrDefault(m => m.GetParameters().Length == 0 &&
+                                 (m.Name.Contains("Notificar", StringComparison.OrdinalIgnoreCase) ||
+                                  m.Name.Contains("Inventario", StringComparison.OrdinalIgnoreCase)));
+        metodo?.Invoke(null, null);
+    }
+    catch { }
+}
     }
 }

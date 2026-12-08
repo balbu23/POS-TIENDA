@@ -158,13 +158,22 @@
 
         <Style x:Key="BotonTabActivo" TargetType="Button" BasedOn="{StaticResource BotonAzul}">
             <Setter Property="Height" Value="34"/>
-            <Setter Property="Padding" Value="18,0"/>
+            <Setter Property="Padding" Value="16,0"/>
         </Style>
 
         <Style x:Key="BotonTabInactivo" TargetType="Button" BasedOn="{StaticResource BotonSecundario}">
             <Setter Property="Height" Value="34"/>
-            <Setter Property="Padding" Value="18,0"/>
+            <Setter Property="Padding" Value="16,0"/>
             <Setter Property="Background" Value="#E6EFE8"/>
+        </Style>
+
+        <Style x:Key="BotonTabCanceladosAlerta" TargetType="Button" BasedOn="{StaticResource BotonSecundario}">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Background" Value="#F9E3E3"/>
+            <Setter Property="Foreground" Value="#9E2F2F"/>
+            <Setter Property="BorderBrush" Value="#E2B4B4"/>
+            <Setter Property="FontWeight" Value="Bold"/>
         </Style>
 
         <!-- Botones compactos de fila -->
@@ -248,6 +257,28 @@
             </Style.Triggers>
         </Style>
 
+        <!-- Fila roja exclusiva para artículos de tickets de compra cancelados -->
+        <Style x:Key="FilaTablaCanceladosRojo" TargetType="DataGridRow">
+            <Setter Property="Background" Value="#FAD9D9"/>
+            <Setter Property="Foreground" Value="#8F1D1D"/>
+            <Setter Property="BorderBrush" Value="#E5A9A9"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="MinHeight" Value="42"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Style.Triggers>
+                <Trigger Property="AlternationIndex" Value="1">
+                    <Setter Property="Background" Value="#F5C6C6"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#EEB3B3"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#E89E9E"/>
+                    <Setter Property="Foreground" Value="#691111"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="CeldaTabla" TargetType="DataGridCell">
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="8,4"/>
@@ -257,6 +288,16 @@
                 <Trigger Property="IsSelected" Value="True">
                     <Setter Property="Background" Value="Transparent"/>
                     <Setter Property="Foreground" Value="#143628"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="CeldaTablaRojo" TargetType="DataGridCell" BasedOn="{StaticResource CeldaTabla}">
+            <Setter Property="Foreground" Value="#8F1D1D"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Foreground" Value="#691111"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -369,7 +410,7 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- BARRA SUPERIOR CON PESTAÑAS CONSISTENTES CON HERRAMIENTAS POS -->
+        <!-- BARRA SUPERIOR CON PESTAÑAS -->
         <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="18,10">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
@@ -377,6 +418,8 @@
                     <Border Background="#DCE6DE" CornerRadius="10" Padding="4" Margin="22,0,0,0">
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="BtnTabProductos" Content="Productos" Style="{StaticResource BotonTabActivo}" Click="BtnTabProductos_Click"/>
+                            <Button x:Name="BtnTabMermas" Content="Mermas (0)" Style="{StaticResource BotonTabInactivo}" Margin="6,0,0,0" Click="BtnTabMermas_Click"/>
+                            <Button x:Name="BtnTabCancelados" Content="Cancelados (0)" Style="{StaticResource BotonTabInactivo}" Margin="6,0,0,0" Click="BtnTabCancelados_Click"/>
                             <Button x:Name="BtnTabEnvases" Content="Envases y Cartones" Style="{StaticResource BotonTabInactivo}" Margin="6,0,0,0" Click="BtnTabEnvases_Click"/>
                         </StackPanel>
                     </Border>
@@ -523,7 +566,7 @@
                             <Button x:Name="BtnToggleEstado" Content="Dar de Baja / Alta" Style="{StaticResource BotonAzul}"
                                     Margin="0,0,8,0" Click="BtnToggleEstado_Click"/>
 
-                            <Button Content="Exportar Catálogo" Style="{StaticResource BotonSecundario}"
+                            <Button Content="Exportar Excel / CSV" Style="{StaticResource BotonSecundario}"
                                     Margin="0,0,8,0" Click="BtnExportarCatalogo_Click"/>
 
                             <Button Content="Actualizar Lista" Style="{StaticResource BotonSecundario}"
@@ -542,10 +585,9 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Encabezado panel derecho -->
                     <StackPanel Grid.Row="0" Margin="2,0,2,8">
                         <TextBlock Text="Detalle y Edición de Producto" Style="{StaticResource TituloSeccion}"/>
-                        <TextBlock Text="Selecciona un artículo de la lista para modificar sus datos y reglas." FontSize="11.5" Foreground="#4B6659"/>
+                        <TextBlock Text="Guardar cambios requiere credenciales de Administrador." FontSize="11.5" Foreground="#4B6659"/>
                     </StackPanel>
 
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
@@ -708,14 +750,143 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <Button Grid.Row="2" Content="Guardar Cambios" Style="{StaticResource BotonVerde}" Margin="0,10,0,0"
+                    <Button Grid.Row="2" Content="Guardar Cambios (Admin)" Style="{StaticResource BotonVerde}" Margin="0,10,0,0"
                             Click="BtnGuardarCambios_Click"/>
                 </Grid>
             </Border>
         </Grid>
 
         <!-- ========================================================================= -->
-        <!-- PESTAÑA 2: ENVASES Y CARTONES (ADMINISTRACIÓN DE RETORNABLES)             -->
+        <!-- PESTAÑA 2: MERMAS (PRODUCTOS EN ESTADO "CONGELADO POR MERMA")             -->
+        <!-- ========================================================================= -->
+        <Border x:Name="PanelVistaMermas" Grid.Row="2" Visibility="Collapsed"
+                Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="16">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" LastChildFill="False">
+                    <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                        <TextBlock Text="Inventario Congelado por Merma" Style="{StaticResource TituloSeccion}"/>
+                        <TextBlock x:Name="TxtResumenMermasCatalogo"
+                                   Text="0 registros congelados • 0 unidades afectadas • Importe: $0.00"
+                                   FontSize="12.5" FontWeight="SemiBold" Foreground="#8A5E0F" Margin="0,2,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBox x:Name="TxtBuscarMermaCatalogo" Width="300" Style="{StaticResource CampoTexto}"
+                                 Tag="Buscar producto, folio o motivo..."
+                                 Margin="0,0,8,0"
+                                 TextChanged="TxtBuscarMermaCatalogo_TextChanged"/>
+                        <Button Content="Actualizar" Style="{StaticResource BotonSecundario}" Click="BtnRefrescarMermas_Click"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <Border Grid.Row="2" Background="#F4F8F5" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="10" Padding="2">
+                    <DataGrid x:Name="GridMermasCatalogo"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              SelectionMode="Single"
+                              CanUserResizeRows="False"
+                              HeadersVisibility="Column"
+                              FontSize="12.5"
+                              AlternationCount="2"
+                              RowStyle="{StaticResource FilaTabla}"
+                              CellStyle="{StaticResource CeldaTabla}"
+                              ColumnHeaderStyle="{StaticResource EncabezadoTabla}"
+                              Background="#F4F8F5"
+                              BorderThickness="0"
+                              GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="#D2E0D4">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Folio Merma" Binding="{Binding FolioMerma}" Width="115" FontWeight="Bold"/>
+                            <DataGridTextColumn Header="Código / SKU" Binding="{Binding Codigo}" Width="120"/>
+                            <DataGridTextColumn Header="Producto" Binding="{Binding NombreProducto}" Width="1.4*" FontWeight="SemiBold"/>
+                            <DataGridTextColumn Header="Cant. Afectada" Binding="{Binding Cantidad, StringFormat='{}{0:0.##}'}" Width="110" FontWeight="Bold"/>
+                            <DataGridTextColumn Header="Costo Unit." Binding="{Binding CostoUnitario, StringFormat=C2}" Width="95"/>
+                            <DataGridTextColumn Header="Importe Merma" Binding="{Binding ImporteTotal, StringFormat=C2}" Width="110" FontWeight="Bold"/>
+                            <DataGridTemplateColumn Header="Estado" Width="165">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#FDE6C4" BorderBrush="#E6B87A" BorderThickness="1" CornerRadius="8" Padding="9,3" HorizontalAlignment="Center">
+                                            <TextBlock Text="{Binding Estado}" FontSize="11.5" FontWeight="Bold" Foreground="#9C4E00"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Motivo / Detalle" Binding="{Binding Motivo}" Width="1.3*"/>
+                            <DataGridTextColumn Header="Fecha" Binding="{Binding FechaTexto}" Width="130"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- ========================================================================= -->
+        <!-- PESTAÑA 3: CANCELADOS (ARTÍCULOS DE TICKETS DE COMPRA CANCELADOS EN ROJO) -->
+        <!-- ========================================================================= -->
+        <Border x:Name="PanelVistaCancelados" Grid.Row="2" Visibility="Collapsed"
+                Background="#F1F5F1" BorderBrush="#E2A3A3" BorderThickness="1.5" CornerRadius="14" Padding="16">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" LastChildFill="False">
+                    <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                        <TextBlock Text="Artículos de Tickets de Compra Cancelados" FontSize="15" FontWeight="ExtraBold" Foreground="#9E1C1C"/>
+                        <TextBlock x:Name="TxtResumenCanceladosCatalogo"
+                                   Text="0 artículos cancelados • Stock revertido automáticamente"
+                                   FontSize="12.5" FontWeight="SemiBold" Foreground="#A32B2B" Margin="0,2,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBox x:Name="TxtBuscarCanceladosCatalogo" Width="300" Style="{StaticResource CampoTexto}"
+                                 Tag="Buscar por folio, proveedor o artículo..."
+                                 Margin="0,0,8,0"
+                                 TextChanged="TxtBuscarCanceladosCatalogo_TextChanged"/>
+                        <Button Content="Actualizar" Style="{StaticResource BotonSecundario}" Click="BtnRefrescarCancelados_Click"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <Border Grid.Row="2" Background="#FDF3F3" BorderBrush="#E2A3A3" BorderThickness="1" CornerRadius="10" Padding="2">
+                    <DataGrid x:Name="GridCanceladosCatalogo"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              SelectionMode="Single"
+                              CanUserResizeRows="False"
+                              HeadersVisibility="Column"
+                              FontSize="12.5"
+                              AlternationCount="2"
+                              RowStyle="{StaticResource FilaTablaCanceladosRojo}"
+                              CellStyle="{StaticResource CeldaTablaRojo}"
+                              ColumnHeaderStyle="{StaticResource EncabezadoTabla}"
+                              Background="#FDF3F3"
+                              BorderThickness="0"
+                              GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="#E8B4B4">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Ticket Compra" Binding="{Binding FolioTicket}" Width="125" FontWeight="ExtraBold"/>
+                            <DataGridTextColumn Header="Proveedor" Binding="{Binding ProveedorNombre}" Width="1.2*"/>
+                            <DataGridTextColumn Header="Código / SKU" Binding="{Binding Codigo}" Width="115"/>
+                            <DataGridTextColumn Header="Artículo Cancelado" Binding="{Binding NombreProducto}" Width="1.45*" FontWeight="Bold"/>
+                            <DataGridTextColumn Header="Stock Revertido" Binding="{Binding CantidadRevertida, StringFormat='-{0:0.##}'}" Width="115" FontWeight="ExtraBold"/>
+                            <DataGridTextColumn Header="Costo Unit." Binding="{Binding CostoUnitario, StringFormat=C2}" Width="95"/>
+                            <DataGridTextColumn Header="Motivo" Binding="{Binding Motivo}" Width="1.2*"/>
+                            <DataGridTextColumn Header="Fecha Cancelación" Binding="{Binding FechaTexto}" Width="135"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- ========================================================================= -->
+        <!-- PESTAÑA 4: ENVASES Y CARTONES (ADMINISTRACIÓN DE RETORNABLES)             -->
         <!-- ========================================================================= -->
         <Grid x:Name="PanelVistaEnvases" Grid.Row="2" Visibility="Collapsed">
             <Grid.ColumnDefinitions>
@@ -724,7 +895,6 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- PANEL IZQUIERDO: REGISTRAR / EDITAR ENVASE -->
             <Border Grid.Column="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="16">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -777,7 +947,6 @@
                 </Grid>
             </Border>
 
-            <!-- PANEL DERECHO: ENVASES REGISTRADOS -->
             <Border Grid.Column="2" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="16">
                 <Grid>
                     <Grid.RowDefinitions>

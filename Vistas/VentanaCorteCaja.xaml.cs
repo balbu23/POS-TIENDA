@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -34,11 +35,19 @@ namespace MiPOS.Vistas
         private bool _corteCerradoExitosamente;
         private bool _filtrandoHistorial;
 
+        public decimal FondoSiguienteTurno { get; private set; }
+
         private static readonly string RutaHistorialCortes = Path.Combine(
             AppDomain.CurrentDomain.BaseDirectory, "Data", "historial_cortes_z.json");
 
         private static readonly string RutaBitacoraCuentas = Path.Combine(
             AppDomain.CurrentDomain.BaseDirectory, "Data", "bitacora_cuentas_envases.json");
+
+        private static readonly string RutaHistorialVentas = Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "Data", "historial_ventas_pos.json");
+
+        private static readonly string RutaHistorialCompras = Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "Data", "historial_compras_pos.json");
 
         public VentanaCorteCaja(CorteCaja corte)
         {
@@ -56,6 +65,7 @@ namespace MiPOS.Vistas
             MostrarPestana(1);
             Loaded += (_, _) =>
             {
+                ActualizarPreviewRetiroNeto();
                 TxtEfectivo.Focus();
                 TxtEfectivo.SelectAll();
             };
@@ -224,6 +234,10 @@ namespace MiPOS.Vistas
                 MessageBox.Show(res.Mensaje, "Corte de caja", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
+
+            FondoSiguienteTurno = fondoSiguiente;
+            int turnoCerrado = SincronizacionPosService.ObtenerNumeroTurnoActual();
+            SincronizacionPosService.CerrarTurnoYReiniciar(turnoCerrado, _corte.MontoInicial, ef);
 
             _corteCerradoExitosamente = true;
             DateTime fechaCierre = DateTime.Now;
@@ -588,7 +602,7 @@ namespace MiPOS.Vistas
                                          (m.Name.Contains("Cortes", StringComparison.OrdinalIgnoreCase) ||
                                           m.Name.Contains("Historial", StringComparison.OrdinalIgnoreCase)));
 
-                if (metodo?.Invoke(_repoVentas, null) is System.Collections.IEnumerable listaBd)
+                if (metodo?.Invoke(_repoVentas, null) is IEnumerable listaBd)
                 {
                     foreach (var obj in listaBd)
                     {
@@ -751,44 +765,113 @@ namespace MiPOS.Vistas
         private List<VentaResumenTicket> ObtenerVentasDelTurno(DateTime apertura, DateTime cierre)
         {
             var resultado = new List<VentaResumenTicket>();
+            var foliosVistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // 1. Consultar desde SQLite (_repoVentas) soportando firmas sin parámetros, por corteId o por rango de fechas
             try
             {
-                var metodo = _repoVentas.GetType().GetMethods()
-                    .FirstOrDefault(m => m.GetParameters().Length == 0 &&
-                                         (m.Name.Contains("Ventas", StringComparison.OrdinalIgnoreCase) ||
-                                          m.Name.Contains("Tickets", StringComparison.OrdinalIgnoreCase)));
+                var metodos = _repoVentas.GetType().GetMethods()
+                    .Where(m => typeof(IEnumerable).IsAssignableFrom(m.ReturnType) &&
+                                m.ReturnType != typeof(string) &&
+                                (m.Name.Contains("Venta", StringComparison.OrdinalIgnoreCase) ||
+                                 m.Name.Contains("Ticket", StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
 
-                if (metodo?.Invoke(_repoVentas, null) is System.Collections.IEnumerable lista)
+                IEnumerable? listaBd = null;
+                foreach (var m in metodos)
                 {
-                    foreach (var v in lista)
+                    var ps = m.GetParameters();
+                    if (ps.Length == 0)
                     {
+                        listaBd = m.Invoke(_repoVentas, null) as IEnumerable;
+                        if (listaBd != null) break;
+                    }
+                    else if (ps.Length == 1 && ps[0].ParameterType == typeof(int) && m.Name.Contains("Corte", StringComparison.OrdinalIgnoreCase))
+                    {
+                        listaBd = m.Invoke(_repoVentas, new object[] { _corte.Id }) as IEnumerable;
+                        if (listaBd != null) break;
+                    }
+                    else if (ps.Length == 2 && ps[0].ParameterType == typeof(DateTime) && ps[1].ParameterType == typeof(DateTime))
+                    {
+                        listaBd = m.Invoke(_repoVentas, new object[] { apertura.AddMinutes(-1), cierre.AddMinutes(1) }) as IEnumerable;
+                        if (listaBd != null) break;
+                    }
+                }
+
+                if (listaBd != null)
+                {
+                    foreach (var v in listaBd)
+                    {
+                        int? corteVenta = LeerPropiedadOpcional<int?>(v, "CorteCajaId") ?? LeerPropiedadOpcional<int?>(v, "CorteId");
                         object? rawFecha = v.GetType().GetProperty("Fecha")?.GetValue(v)
-                                           ?? v.GetType().GetProperty("FechaVenta")?.GetValue(v);
+                                           ?? v.GetType().GetProperty("FechaVenta")?.GetValue(v)
+                                           ?? v.GetType().GetProperty("FechaHora")?.GetValue(v);
                         DateTime fecha = ParsearFechaCorte(rawFecha, apertura);
 
-                        if (fecha < apertura.AddMinutes(-1) || fecha > cierre.AddMinutes(1))
-                            continue;
+                        bool perteneceTurno = corteVenta.HasValue && corteVenta.Value > 0
+                            ? corteVenta.Value == _corte.Id
+                            : (fecha >= apertura.AddMinutes(-1) && fecha <= cierre.AddMinutes(1));
+
+                        if (!perteneceTurno) continue;
 
                         int id = LeerPropiedadOpcional<int?>(v, "Id") ?? 0;
-                        string folio = LeerPropiedadOpcional<string>(v, "Folio") ?? $"T-{id:D4}";
+                        string folio = LeerPropiedadOpcional<string>(v, "Folio") ?? $"VTA-{id:D4}";
                         string metodoPago = LeerPropiedadOpcional<string>(v, "MetodoPago") ?? "Efectivo";
                         decimal total = LeerPropiedadOpcional<decimal?>(v, "Total") ?? 0m;
                         string estado = LeerPropiedadOpcional<string>(v, "Estado") ?? "Completada";
                         bool cancelada = (LeerPropiedadOpcional<bool?>(v, "Cancelada") ?? false) ||
                                          estado.Contains("Cancel", StringComparison.OrdinalIgnoreCase);
 
-                        resultado.Add(new VentaResumenTicket
+                        if (foliosVistos.Add(folio))
                         {
-                            Folio = folio,
-                            Hora = fecha.ToString("HH:mm"),
-                            MetodoPago = metodoPago,
-                            Total = total,
-                            Cancelada = cancelada
-                        });
+                            resultado.Add(new VentaResumenTicket
+                            {
+                                Folio = folio,
+                                Hora = fecha.ToString("HH:mm"),
+                                MetodoPago = metodoPago,
+                                Total = total,
+                                Cancelada = cancelada
+                            });
+                        }
                     }
                 }
             }
             catch { }
+
+            // 2. Complementar desde bitácora JSON de tickets emitidos en Caja si existe
+            try
+            {
+                if (File.Exists(RutaHistorialVentas))
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(RutaHistorialVentas));
+                    if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var el in doc.RootElement.EnumerateArray())
+                        {
+                            if (!el.TryGetProperty("FechaHora", out var fEl) || !fEl.TryGetDateTime(out var fecha)) continue;
+                            if (fecha < apertura.AddMinutes(-1) || fecha > cierre.AddMinutes(1)) continue;
+
+                            string folio = el.TryGetProperty("Folio", out var folEl) ? (folEl.GetString() ?? "") : "";
+                            if (string.IsNullOrWhiteSpace(folio) || !foliosVistos.Add(folio)) continue;
+
+                            string metodo = el.TryGetProperty("MetodoPago", out var mEl) ? (mEl.GetString() ?? "Efectivo") : "Efectivo";
+                            decimal total = el.TryGetProperty("Total", out var tEl) && tEl.TryGetDecimal(out var t) ? t : 0m;
+                            string estado = el.TryGetProperty("Estado", out var eEl) ? (eEl.GetString() ?? "Completada") : "Completada";
+
+                            resultado.Add(new VentaResumenTicket
+                            {
+                                Folio = folio,
+                                Hora = fecha.ToString("HH:mm"),
+                                MetodoPago = metodo,
+                                Total = total,
+                                Cancelada = estado.Contains("Cancel", StringComparison.OrdinalIgnoreCase)
+                            });
+                        }
+                    }
+                }
+            }
+            catch { }
+
             return resultado;
         }
 
@@ -799,46 +882,73 @@ namespace MiPOS.Vistas
 
             try
             {
-                if (!File.Exists(RutaBitacoraCuentas)) return;
-                using var doc = JsonDocument.Parse(File.ReadAllText(RutaBitacoraCuentas));
-                var root = doc.RootElement;
-
-                if (root.TryGetProperty("MovimientosClientes", out var movCli) && movCli.ValueKind == JsonValueKind.Array)
+                if (File.Exists(RutaBitacoraCuentas))
                 {
-                    foreach (var m in movCli.EnumerateArray())
+                    using var doc = JsonDocument.Parse(File.ReadAllText(RutaBitacoraCuentas));
+                    var root = doc.RootElement;
+
+                    if (root.TryGetProperty("MovimientosClientes", out var movCli) && movCli.ValueKind == JsonValueKind.Array)
                     {
-                        if (m.TryGetProperty("Fecha", out var fEl) && fEl.TryGetDateTime(out var f) && f >= apertura && f <= cierre)
+                        foreach (var m in movCli.EnumerateArray())
                         {
-                            if (m.TryGetProperty("Abono", out var abEl) && abEl.TryGetDecimal(out decimal ab) && ab > 0)
-                                abonosClientesEf += ab;
+                            if (m.TryGetProperty("Fecha", out var fEl) && fEl.TryGetDateTime(out var f) && f >= apertura && f <= cierre)
+                            {
+                                if (m.TryGetProperty("Abono", out var abEl) && abEl.TryGetDecimal(out decimal ab) && ab > 0)
+                                    abonosClientesEf += ab;
+                            }
                         }
                     }
-                }
 
-                if (root.TryGetProperty("MovimientosProveedores", out var movProv) && movProv.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var m in movProv.EnumerateArray())
+                    if (root.TryGetProperty("MovimientosProveedores", out var movProv) && movProv.ValueKind == JsonValueKind.Array)
                     {
-                        if (m.TryGetProperty("Fecha", out var fEl) && fEl.TryGetDateTime(out var f) && f >= apertura && f <= cierre)
+                        foreach (var m in movProv.EnumerateArray())
                         {
-                            string concepto = m.TryGetProperty("Concepto", out var cEl) ? (cEl.GetString() ?? "") : "";
-                            if (concepto.Contains("Efectivo", StringComparison.OrdinalIgnoreCase) &&
-                                m.TryGetProperty("Abono", out var abEl) && abEl.TryGetDecimal(out decimal ab) && ab > 0)
+                            if (m.TryGetProperty("Fecha", out var fEl) && fEl.TryGetDateTime(out var f) && f >= apertura && f <= cierre)
                             {
-                                salidasEfectivo += ab;
+                                string concepto = m.TryGetProperty("Concepto", out var cEl) ? (cEl.GetString() ?? "") : "";
+                                if (concepto.Contains("Efectivo", StringComparison.OrdinalIgnoreCase) &&
+                                    m.TryGetProperty("Abono", out var abEl) && abEl.TryGetDecimal(out decimal ab) && ab > 0)
+                                {
+                                    salidasEfectivo += ab;
+                                }
+                            }
+                        }
+                    }
+
+                    if (root.TryGetProperty("MovimientosEnvases", out var movEnv) && movEnv.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var m in movEnv.EnumerateArray())
+                        {
+                            if (m.TryGetProperty("Fecha", out var fEl) && fEl.TryGetDateTime(out var f) && f >= apertura && f <= cierre)
+                            {
+                                if (m.TryGetProperty("ReembolsoEfectivo", out var rEl) && rEl.TryGetDecimal(out decimal rem) && rem > 0)
+                                    salidasEfectivo += rem;
                             }
                         }
                     }
                 }
+            }
+            catch { }
 
-                if (root.TryGetProperty("MovimientosEnvases", out var movEnv) && movEnv.ValueKind == JsonValueKind.Array)
+            // Sumar también compras pagadas en efectivo registradas directamente desde Inventario si no estaban en bitácora
+            try
+            {
+                if (salidasEfectivo == 0m && File.Exists(RutaHistorialCompras))
                 {
-                    foreach (var m in movEnv.EnumerateArray())
+                    using var doc = JsonDocument.Parse(File.ReadAllText(RutaHistorialCompras));
+                    if (doc.RootElement.ValueKind == JsonValueKind.Array)
                     {
-                        if (m.TryGetProperty("Fecha", out var fEl) && fEl.TryGetDateTime(out var f) && f >= apertura && f <= cierre)
+                        foreach (var c in doc.RootElement.EnumerateArray())
                         {
-                            if (m.TryGetProperty("ReembolsoEfectivo", out var rEl) && rEl.TryGetDecimal(out decimal rem) && rem > 0)
-                                salidasEfectivo += rem;
+                            if (c.TryGetProperty("Fecha", out var fEl) && fEl.TryGetDateTime(out var f) && f >= apertura && f <= cierre)
+                            {
+                                string metodo = c.TryGetProperty("MetodoPagoCompra", out var mEl) ? (mEl.GetString() ?? "") : "";
+                                if (metodo.Contains("Efectivo", StringComparison.OrdinalIgnoreCase) &&
+                                    c.TryGetProperty("TotalCompra", out var tEl) && tEl.TryGetDecimal(out decimal tot) && tot > 0)
+                                {
+                                    salidasEfectivo += tot;
+                                }
+                            }
                         }
                     }
                 }

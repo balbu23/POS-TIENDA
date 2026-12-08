@@ -46,20 +46,28 @@ namespace MiPOS.Vistas
             InitializeComponent();
             _bitacora = CargarBitacora();
 
+            Loaded += VentanaCuentasEnvases_Loaded;
             CatalogoEnvasesService.EnvasesActualizados += OnEnvasesActualizados;
             DeudasEnvasesActualizadas += OnEnvasesActualizados;
+            SincronizacionPosService.ProveedoresActualizados += OnProveedoresActualizadosGlobal;
+            SincronizacionPosService.VentasTurnoActualizadas += OnVentasTurnoActualizadasGlobal;
 
             Closed += (_, _) =>
             {
                 CatalogoEnvasesService.EnvasesActualizados -= OnEnvasesActualizados;
                 DeudasEnvasesActualizadas -= OnEnvasesActualizados;
+                SincronizacionPosService.ProveedoresActualizados -= OnProveedoresActualizadosGlobal;
+                SincronizacionPosService.VentasTurnoActualizadas -= OnVentasTurnoActualizadasGlobal;
             };
 
             MostrarPestana(1);
-            RefrescarTodo();
         }
 
+        private void VentanaCuentasEnvases_Loaded(object sender, RoutedEventArgs e) => RefrescarTodo();
+
         private void OnEnvasesActualizados() => Dispatcher.Invoke(CargarDeudasEnvases);
+        private void OnProveedoresActualizadosGlobal() => Dispatcher.Invoke(CargarProveedores);
+        private void OnVentasTurnoActualizadasGlobal() => Dispatcher.Invoke(CargarClientes);
 
         // =========================================================================
         // API PÚBLICA PARA CONEXIÓN CON COBRO PRINCIPAL (PRODUCTO CON ENVASE SIN VACÍO)
@@ -283,7 +291,7 @@ namespace MiPOS.Vistas
         // =========================================================================
         private void CargarProveedores()
         {
-            var lista = _repo.ObtenerProveedores() ?? new List<Proveedor>();
+            var lista = _repo.ObtenerProveedores(incluirInactivos: true);
             bool bitacoraModificada = false;
 
             foreach (var p in lista)
@@ -310,6 +318,12 @@ namespace MiPOS.Vistas
 
                 // El saldo pendiente se calcula dinámicamente únicamente desde tickets pendientes
                 decimal saldoDinamico = ticketsProv.Sum(t => t.SaldoPendiente);
+                if (p.SaldoPendiente != saldoDinamico)
+                {
+                    var resSaldo = _repo.EstablecerSaldoPendienteProveedor(p.Id, saldoDinamico);
+                    if (!resSaldo.Exitoso)
+                        MessageBox.Show(resSaldo.Mensaje, "Sincronización de saldo", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
                 p.SaldoPendiente = saldoDinamico;
             }
 
@@ -318,7 +332,7 @@ namespace MiPOS.Vistas
 
             _proveedores = lista.Select(p =>
             {
-                bool dadoDeBaja = _bitacora.ProveedoresDadosDeBajaIds.Contains(p.Id);
+                bool dadoDeBaja = !p.Activo || _bitacora.ProveedoresDadosDeBajaIds.Contains(p.Id);
                 int pendientes = _bitacora.ComprasProveedores.Count(t => t.ProveedorId == p.Id && t.SaldoPendiente > 0m);
                 return new ItemProveedorUI(p, !dadoDeBaja, pendientes);
             }).ToList();
@@ -392,9 +406,13 @@ namespace MiPOS.Vistas
                 _proveedorEnEdicion.Entidad.Empresa = empresa;
                 _proveedorEnEdicion.Entidad.Nombre = contacto;
                 _proveedorEnEdicion.Entidad.Telefono = tel;
-                _proveedorEnEdicion.NotificarCambios();
-
-                InvocarMetodoOpcional(_repo, "ActualizarProveedor", _proveedorEnEdicion.Entidad);
+                var res = _repo.ActualizarProveedor(_proveedorEnEdicion.Entidad);
+                if (!res.Exitoso)
+                {
+                    MessageBox.Show(res.Mensaje, "Proveedores", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    CargarProveedores();
+                    return;
+                }
 
                 MessageBox.Show($"Datos actualizados para '{empresa}'.", "Proveedores", MessageBoxButton.OK, MessageBoxImage.Information);
                 LimpiarFormularioProveedor();
@@ -423,6 +441,9 @@ namespace MiPOS.Vistas
         {
             if (sender is not FrameworkElement { DataContext: ItemProveedorUI prov }) return;
 
+            if (!SolicitarAutorizacionAdministrador($"Autoriza cambiar el estado del proveedor '{prov.Empresa}'."))
+                return;
+
             if (prov.Activo)
             {
                 if (prov.SaldoPendiente > 0m)
@@ -438,14 +459,23 @@ namespace MiPOS.Vistas
                         "Baja de Proveedor", MessageBoxButton.YesNo, MessageBoxImage.Question);
                     if (rConf != MessageBoxResult.Yes) return;
                 }
+            }
 
-                _bitacora.ProveedoresDadosDeBajaIds.Add(prov.Id);
-            }
-            else
+            bool nuevoEstado = !prov.Activo;
+            var resultadoEstado = _repo.CambiarEstadoProveedor(prov.Id, nuevoEstado);
+            if (!resultadoEstado.Exitoso)
             {
-                _bitacora.ProveedoresDadosDeBajaIds.Remove(prov.Id);
-                MessageBox.Show($"Proveedor '{prov.Empresa}' reactivado (Alta).", "Alta de Proveedor", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(resultadoEstado.Mensaje, "Proveedores", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
             }
+
+            if (nuevoEstado)
+                _bitacora.ProveedoresDadosDeBajaIds.Remove(prov.Id);
+            else
+                _bitacora.ProveedoresDadosDeBajaIds.Add(prov.Id);
+
+            if (nuevoEstado)
+                MessageBox.Show($"Proveedor '{prov.Empresa}' reactivado (Alta).", "Alta de Proveedor", MessageBoxButton.OK, MessageBoxImage.Information);
 
             GuardarBitacora();
             CargarProveedores();
@@ -554,6 +584,9 @@ namespace MiPOS.Vistas
             var txtConceptoCompra = new TextBox { Style = (Style)FindResource("CampoTexto"), Tag = "Descripción / Mercancía surtida..." };
             var txtTotalCompra = new TextBox { Style = (Style)FindResource("CampoTexto"), Tag = "Total ($)" };
             var btnAgregarCompra = new Button { Content = "+ Registrar Compra", Style = (Style)FindResource("BotonVerde") };
+            btnAgregarCompra.IsEnabled = prov.Activo;
+            if (!prov.Activo)
+                btnAgregarCompra.ToolTip = "Los proveedores dados de baja conservan su historial y pueden recibir pagos, pero no nuevas compras.";
 
             Grid.SetColumn(txtFolioCompra, 0);
             Grid.SetColumn(txtConceptoCompra, 2);
@@ -660,6 +693,13 @@ namespace MiPOS.Vistas
                     Total = totalCompra,
                     Abonado = 0m
                 };
+
+                var resSaldo = _repo.AumentarSaldoPendienteProveedor(prov.Id, totalCompra);
+                if (!resSaldo.Exitoso)
+                {
+                    MessageBox.Show(resSaldo.Mensaje, "Compras", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
 
                 _bitacora.ComprasProveedores.Add(nuevaCompra);
                 decimal saldoActualizado = _bitacora.ComprasProveedores.Where(x => x.ProveedorId == prov.Id).Sum(x => x.SaldoPendiente);
@@ -822,10 +862,23 @@ namespace MiPOS.Vistas
 
             int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
             string metodoRepo = metodo == "Efectivo de caja" ? "Efectivo" : metodo;
-            _ = _repo.RegistrarAbonoProveedor(_proveedorPagoActivo.Id, monto, metodoRepo, usuarioId);
+            var resultadoPago = _repo.RegistrarAbonoProveedor(_proveedorPagoActivo.Id, monto, metodoRepo, usuarioId);
+            if (!resultadoPago.Exitoso)
+            {
+                MessageBox.Show(resultadoPago.Mensaje, "Error al registrar el pago", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
 
             if (metodo == "Efectivo de caja")
                 RegistrarSalidaEfectivoCaja(monto, $"Pago ticket {_ticketProveedorActivo.FolioTicket} - {_proveedorPagoActivo.Empresa}", usuarioId);
+
+            SincronizacionPosService.RegistrarPagoProveedorReporte(
+                folioPago,
+                _proveedorPagoActivo.Empresa,
+                _ticketProveedorActivo.FolioTicket,
+                monto,
+                metodo,
+                nota);
 
             _ticketProveedorActivo.Abonado += monto;
             _bitacora.SiguienteFolioPago++;
@@ -852,12 +905,12 @@ namespace MiPOS.Vistas
         // =========================================================================
         private void CargarClientes()
         {
-            var lista = _repo.ObtenerClientes() ?? new List<Cliente>();
+            var lista = _repo.ObtenerClientes(incluirInactivos: true);
             SincronizarTicketsFiadosClientes(lista);
 
             _clientes = lista.Select(c =>
             {
-                bool dadoDeBaja = _bitacora.ClientesDadosDeBajaIds.Contains(c.Id);
+                bool dadoDeBaja = !c.Activo || _bitacora.ClientesDadosDeBajaIds.Contains(c.Id);
                 int ticketsPend = _bitacora.TicketsFiadosClientes.Count(t => t.ClienteId == c.Id && t.SaldoPendiente > 0m);
                 return new ItemClienteUI(c, !dadoDeBaja, ticketsPend);
             }).ToList();
@@ -988,9 +1041,13 @@ namespace MiPOS.Vistas
                 _clienteEnEdicion.Entidad.Nombre = nombre;
                 _clienteEnEdicion.Entidad.Telefono = tel;
                 _clienteEnEdicion.Entidad.LimiteCredito = limite;
-                _clienteEnEdicion.NotificarCambios();
-
-                InvocarMetodoOpcional(_repo, "ActualizarCliente", _clienteEnEdicion.Entidad);
+                var res = _repo.ActualizarCliente(_clienteEnEdicion.Entidad);
+                if (!res.Exitoso)
+                {
+                    MessageBox.Show(res.Mensaje, "Clientes", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    CargarClientes();
+                    return;
+                }
 
                 MessageBox.Show($"Datos actualizados para '{nombre}'.", "Clientes", MessageBoxButton.OK, MessageBoxImage.Information);
                 LimpiarFormularioCliente();
@@ -1019,6 +1076,9 @@ namespace MiPOS.Vistas
         {
             if (sender is not FrameworkElement { DataContext: ItemClienteUI cli }) return;
 
+            if (!SolicitarAutorizacionAdministrador($"Autoriza cambiar el estado del cliente '{cli.Nombre}'."))
+                return;
+
             if (cli.Activo)
             {
                 if (cli.SaldoActual > 0m)
@@ -1034,14 +1094,23 @@ namespace MiPOS.Vistas
                         "Baja de Cliente", MessageBoxButton.YesNo, MessageBoxImage.Question);
                     if (rConf != MessageBoxResult.Yes) return;
                 }
+            }
 
-                _bitacora.ClientesDadosDeBajaIds.Add(cli.Id);
-            }
-            else
+            bool nuevoEstado = !cli.Activo;
+            var resultadoEstado = _repo.CambiarEstadoCliente(cli.Id, nuevoEstado);
+            if (!resultadoEstado.Exitoso)
             {
-                _bitacora.ClientesDadosDeBajaIds.Remove(cli.Id);
-                MessageBox.Show($"Cliente '{cli.Nombre}' reactivado (Alta).", "Alta de Cliente", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(resultadoEstado.Mensaje, "Clientes", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
             }
+
+            if (nuevoEstado)
+                _bitacora.ClientesDadosDeBajaIds.Remove(cli.Id);
+            else
+                _bitacora.ClientesDadosDeBajaIds.Add(cli.Id);
+
+            if (nuevoEstado)
+                MessageBox.Show($"Cliente '{cli.Nombre}' reactivado (Alta).", "Alta de Cliente", MessageBoxButton.OK, MessageBoxImage.Information);
 
             GuardarBitacora();
             CargarClientes();
@@ -1139,7 +1208,12 @@ namespace MiPOS.Vistas
             string nota = TxtNotaAbonoCliente.Text.Trim();
             int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
 
-            var res = _repo.RegistrarMovimientoCliente(_clienteAbonoActivo.Id, "Abono", monto, null, usuarioId);
+            var res = _repo.RegistrarMovimientoCliente(
+                _clienteAbonoActivo.Id,
+                "Abono",
+                monto,
+                $"Abono a ticket {sel.Ticket.Folio} ({metodo})",
+                usuarioId);
             if (!res.Exitoso)
             {
                 MessageBox.Show(res.Mensaje, "Abono a cliente", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -1156,6 +1230,13 @@ namespace MiPOS.Vistas
                 : $"Abono ({metodo}) a {sel.Ticket.Folio} - {nota}";
 
             RegistrarBitacoraCliente(_clienteAbonoActivo.Id, folioAbono, concepto, 0m, monto, nuevoSaldoCliente);
+            SincronizacionPosService.RegistrarFiadoLiquidadoReporte(
+                folioAbono,
+                _clienteAbonoActivo.Nombre,
+                sel.Ticket.Folio,
+                monto,
+                metodo,
+                sel.Ticket.SaldoPendiente <= 0m);
 
             MessageBox.Show(
                 $"Abono aplicado al ticket {sel.Ticket.Folio}.\n" +
@@ -1523,7 +1604,14 @@ namespace MiPOS.Vistas
 
                 int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
                 if (deuda.ProductoIdBd > 0)
-                    _ = _repo.RegistrarMovimientoEnvase(deuda.ProductoIdBd, "DevueltoFisico", cant, usuarioId);
+                {
+                    var resultado = _repo.RegistrarMovimientoEnvase(deuda.ProductoIdBd, "DevueltoFisico", cant, usuarioId, deuda.ClienteId);
+                    if (!resultado.Exitoso)
+                    {
+                        MessageBox.Show(resultado.Mensaje, "Cortar Envase", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
 
                 if (deuda.CatalogoEnvaseId.HasValue)
                 {
@@ -1554,11 +1642,19 @@ namespace MiPOS.Vistas
             {
                 if (!ValidarCantidadCortar(out decimal cant)) return;
 
-                decimal importeCobro = cant * deuda.PrecioDeposito;
                 int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
+                decimal importeCobro = cant * deuda.PrecioDeposito;
 
                 if (deuda.ProductoIdBd > 0)
-                    _ = _repo.RegistrarMovimientoEnvase(deuda.ProductoIdBd, "CobradoPerdida", cant, usuarioId);
+                {
+                    var resultado = _repo.RegistrarMovimientoEnvase(deuda.ProductoIdBd, "CobradoPerdida", cant, usuarioId, deuda.ClienteId);
+                    if (!resultado.Exitoso)
+                    {
+                        MessageBox.Show(resultado.Mensaje, "Cortar Envase", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    importeCobro = resultado.MontoCobrado;
+                }
 
                 // Registra ingreso en caja
                 RegistrarIngresoEfectivoCaja(importeCobro, $"Cobro envases perdidos ({cant:0}x {deuda.EnvaseNombre}) - {deuda.ClienteNombre}", usuarioId);

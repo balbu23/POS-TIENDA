@@ -7,48 +7,53 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using MiPOS.Datos;
+using MiPOS.Modelos;
+using MiPOS.Servicios;
 
 namespace MiPOS.Vistas
 {
     public partial class VentanaHerramientasPOS : Window
     {
-        private readonly ObservableCollection<ReglaPromocion> _promociones = new();
+        // Persistencia en sesión y notificación en tiempo real hacia Caja / Punto de Venta
+        private static readonly ObservableCollection<ReglaPromocion> _promocionesPersistidas = new();
+        private static bool _promocionesInicializadas;
+
+        public static event Action? PromocionesActualizadas;
+
+        public static IReadOnlyList<ReglaPromocion> ObtenerPromocionesVigentes(DateTime? momento = null)
+        {
+            DateTime ahora = momento ?? DateTime.Now;
+            return _promocionesPersistidas
+                .Where(p => p.AplicaHoyYEnEsteMomento(ahora))
+                .ToList();
+        }
+
+        private readonly RepositorioProductos _repoProductos = new();
+
+        private readonly ObservableCollection<ReglaPromocion> _promociones = _promocionesPersistidas;
         private readonly ObservableCollection<ItemReferencia> _referenciasSeleccionadas = new();
         private readonly ObservableCollection<ItemCombo> _productosCombo = new();
         private readonly List<LoteCaducidad> _lotesCaducidad = new();
+
+        private readonly List<ItemReferencia> _catalogoProductos = new();
+        private readonly List<ItemReferencia> _catalogoProveedores = new();
+
+        private readonly List<ItemReferencia> _catalogoCategorias = new()
+        {
+            new("CAT-GEN", "", "General / Abarrotes", "Categoría", "Categoría"),
+            new("CAT-BEB", "", "Bebidas", "Categoría", "Categoría"),
+            new("CAT-LAC", "", "Lácteos", "Categoría", "Categoría"),
+            new("CAT-PAN", "", "Panadería", "Categoría", "Categoría"),
+            new("CAT-BOT", "", "Botanas y Galletas", "Categoría", "Categoría"),
+            new("CAT-FRU", "", "Frutas y Verduras", "Categoría", "Categoría"),
+            new("CAT-LIM", "", "Limpieza y Hogar", "Categoría", "Categoría")
+        };
 
         private ReglaPromocion? _promocionEnEdicion;
         private ItemReferencia? _productoComboPendiente;
         private ItemReferencia? _productoRegaloSeleccionado;
         private bool _actualizandoSugerencias;
-
-        // Catálogo de ejemplo (conectar en BuscarCatalogo() a tu repositorio / SQLite / SQL Server)
-        private readonly List<ItemReferencia> _catalogoProductos = new()
-        {
-            new("PAN01", "7501001000011", "Pan dulce artesanal", "Panadería • $18.00", "Producto"),
-            new("CAC01", "7501001000028", "Cacahuates japoneses 100g", "Botanas • $16.00", "Producto"),
-            new("REF01", "7501055300075", "Refresco cola 600ml", "Bebidas • $20.00", "Producto"),
-            new("GAL01", "7501000623419", "Galletas chispas de chocolate", "Galletas • $22.00", "Producto"),
-            new("CAF01", "7501001000059", "Café americano 350ml", "Cafetería • $28.00", "Producto"),
-            new("MAN01", "7501001000066", "Manzana roja kg", "Frutas y Verduras • $46.00", "Producto"),
-            new("YOG01", "7501001000073", "Yogurt griego natural 150g", "Lácteos • $24.00", "Producto")
-        };
-
-        private readonly List<ItemReferencia> _catalogoCategorias = new()
-        {
-            new("CAT-FRU", "", "Frutas y Verduras", "Categoría", "Categoría"),
-            new("CAT-BEB", "", "Bebidas", "Categoría", "Categoría"),
-            new("CAT-PAN", "", "Panadería", "Categoría", "Categoría"),
-            new("CAT-LAC", "", "Lácteos", "Categoría", "Categoría"),
-            new("CAT-BOT", "", "Botanas", "Categoría", "Categoría")
-        };
-
-        private readonly List<ItemReferencia> _catalogoProveedores = new()
-        {
-            new("PRV-01", "", "Distribuidora Alianza", "Proveedor", "Proveedor"),
-            new("PRV-02", "", "Lácteos del Sur", "Proveedor", "Proveedor"),
-            new("PRV-03", "", "Bebidas Nacionales", "Proveedor", "Proveedor")
-        };
 
         public VentanaHerramientasPOS()
         {
@@ -57,7 +62,15 @@ namespace MiPOS.Vistas
             IcReferenciasSeleccionadas.ItemsSource = _referenciasSeleccionadas;
             IcProductosCombo.ItemsSource = _productosCombo;
 
-            CargarDatosEjemplo();
+            SincronizacionPosService.InventarioActualizado += OnInventarioActualizadoGlobal;
+            SincronizacionPosService.ProveedoresActualizados += OnProveedoresActualizadosGlobal;
+            Closed += (_, _) =>
+            {
+                SincronizacionPosService.InventarioActualizado -= OnInventarioActualizadoGlobal;
+                SincronizacionPosService.ProveedoresActualizados -= OnProveedoresActualizadosGlobal;
+            };
+
+            CargarDatosRealesDesdeBd();
 
             DpFechaInicio.SelectedDate = DateTime.Today;
             DpFechaFin.SelectedDate = DateTime.Today.AddDays(14);
@@ -69,6 +82,14 @@ namespace MiPOS.Vistas
             ActualizarResumenPromociones();
             OcultarPanelFormulario();
         }
+
+        private void OnInventarioActualizadoGlobal() => Dispatcher.Invoke(() =>
+        {
+            RecargarCatalogoYLotesDesdeBd();
+            FiltrarLotesCaducidad();
+        });
+
+        private void OnProveedoresActualizadosGlobal() => Dispatcher.Invoke(RecargarProveedoresActivos);
 
         // =========================================================================
         // CONTROL DE VISIBILIDAD DEL PANEL IZQUIERDO (AÑADIR / EDITAR)
@@ -95,6 +116,8 @@ namespace MiPOS.Vistas
             if (_promocionEnEdicion is not null)
                 LimpiarFormulario();
 
+            RecargarCatalogoYLotesDesdeBd();
+            RecargarProveedoresActivos();
             MostrarPanelFormulario();
             TxtNombrePromocion.Focus();
         }
@@ -105,82 +128,85 @@ namespace MiPOS.Vistas
             OcultarPanelFormulario();
         }
 
-        private void CargarDatosEjemplo()
+        private void CargarDatosRealesDesdeBd()
         {
-            _lotesCaducidad.AddRange(new[]
-            {
-                new LoteCaducidad { Sku = "YOG01", Producto = "Yogurt griego natural 150g", Lote = "LOT-2612A", Caducidad = DateTime.Today.AddDays(3), Disponible = 18 },
-                new LoteCaducidad { Sku = "PAN01", Producto = "Pan dulce artesanal", Lote = "LOT-2612B", Caducidad = DateTime.Today.AddDays(5), Disponible = 24 },
-                new LoteCaducidad { Sku = "REF01", Producto = "Refresco cola 600ml", Lote = "LOT-2612C", Caducidad = DateTime.Today.AddDays(12), Disponible = 40 },
-                new LoteCaducidad { Sku = "GAL01", Producto = "Galletas chispas de chocolate", Lote = "LOT-2611Z", Caducidad = DateTime.Today.AddDays(-2), Disponible = 6 }
-            });
+            RecargarCatalogoYLotesDesdeBd();
+            RecargarProveedoresActivos();
 
-            // Promociones de muestra cubriendo los 4 estados (Activa, Programada, Pausada, Vencida)
-            _promociones.Add(new ReglaPromocion
+            if (!_promocionesInicializadas)
             {
-                Nombre = "Martes de Frutas",
-                Alcance = "Categoría",
-                Referencias = new List<ItemReferencia> { _catalogoCategorias[0] },
-                TipoMecanica = "Descuento Directo (% o $)",
-                ModoDescuentoDirecto = "Porcentaje (%)",
-                ValorDirecto = 20,
-                UnidadCompraMinima = "Sin mínimo",
-                FechaInicio = DateTime.Today.AddDays(-3),
-                FechaFin = DateTime.Today.AddDays(20),
-                DiasSemana = new List<string> { "M" },
-                Activa = true,
-                Acumulable = false
-            });
+                _promocionesInicializadas = true;
 
-            _promociones.Add(new ReglaPromocion
-            {
-                Nombre = "3x2 en Bebidas",
-                Alcance = "Producto(s) específico(s)",
-                Referencias = new List<ItemReferencia> { _catalogoProductos[2] },
-                TipoMecanica = "Multipack / Volumen (NxM)",
-                LlevaN = 3,
-                PagaM = 2,
-                PermitirCombinar = true,
-                FechaInicio = DateTime.Today.AddDays(5),
-                FechaFin = DateTime.Today.AddDays(25),
-                DiasSemana = new List<string> { "L", "M", "X", "J", "V", "S", "D" },
-                Activa = true
-            });
-
-            _promociones.Add(new ReglaPromocion
-            {
-                Nombre = "Combo Desayuno",
-                Alcance = "Toda la venta / Ticket",
-                TipoMecanica = "Combo / Paquete (A + B)",
-                ProductosCombo = new List<ItemCombo>
+                // Regla base lista para usar sobre categorías activas
+                _promociones.Add(new ReglaPromocion
                 {
-                    new() { Producto = _catalogoProductos[0], Cantidad = 1 },
-                    new() { Producto = _catalogoProductos[4], Cantidad = 1 }
-                },
-                TipoBeneficioCombo = "Precio final del combo ($)",
-                ValorBeneficioCombo = 39m,
-                RestringirHorario = true,
-                HoraInicio = "07:00",
-                HoraFin = "11:30",
-                FechaInicio = DateTime.Today.AddDays(-1),
-                FechaFin = DateTime.Today.AddDays(15),
-                DiasSemana = new List<string> { "L", "M", "X", "J", "V" },
-                Activa = false
-            });
+                    Nombre = "Martes de Frutas y Verduras",
+                    Alcance = "Categoría",
+                    Referencias = new List<ItemReferencia> { _catalogoCategorias[5] },
+                    TipoMecanica = "Descuento Directo (% o $)",
+                    ModoDescuentoDirecto = "Porcentaje (%)",
+                    ValorDirecto = 15,
+                    UnidadCompraMinima = "Sin mínimo",
+                    FechaInicio = DateTime.Today,
+                    FechaFin = DateTime.Today.AddDays(30),
+                    DiasSemana = new List<string> { "M" },
+                    Activa = true,
+                    Acumulable = false
+                });
+            }
+        }
 
-            _promociones.Add(new ReglaPromocion
+        private void RecargarCatalogoYLotesDesdeBd()
+        {
+            _catalogoProductos.Clear();
+            _lotesCaducidad.Clear();
+
+            var productosBd = _repoProductos.Buscar("") ?? new List<Producto>();
+            int consecutivoLote = 1;
+
+            foreach (var p in productosBd)
             {
-                Nombre = "Liquidación Galletas",
-                Alcance = "Lote específico",
-                Referencias = new List<ItemReferencia> { new("LOT-2611Z", "", "Galletas chispas (LOT-2611Z)", "Lote", "Lote") },
-                TipoMecanica = "Liquidación por Caducidad",
-                DiasAntesCaducar = 5,
-                PorcentajeCaducidad = 35,
-                FechaInicio = DateTime.Today.AddDays(-15),
-                FechaFin = DateTime.Today.AddDays(-1),
-                DiasSemana = new List<string> { "L", "M", "X", "J", "V", "S", "D" },
-                Activa = true
-            });
+                string codigo = string.IsNullOrWhiteSpace(p.CodigoBarras) ? $"PROD-{p.Id:D3}" : p.CodigoBarras;
+                string stockFmt = p.EsGranel ? $"{p.StockActual:0.###} {p.UnidadMedida}" : $"{p.StockActual:0} {p.UnidadMedida}";
+
+                _catalogoProductos.Add(new ItemReferencia(
+                    codigo: codigo,
+                    codigoBarras: p.CodigoBarras ?? string.Empty,
+                    nombre: p.Nombre,
+                    subtitulo: $"{p.PrecioVenta:C2} • Stock: {stockFmt}",
+                    tipo: "Producto",
+                    productoId: p.Id,
+                    precioUnitario: p.PrecioVenta));
+
+                if (p.ControlaCaducidad && p.StockActual > 0)
+                {
+                    _lotesCaducidad.Add(new LoteCaducidad
+                    {
+                        ProductoId = p.Id,
+                        Sku = codigo,
+                        Producto = p.Nombre,
+                        Lote = $"LOT-{DateTime.Today:yyMM}-{consecutivoLote++:D2}",
+                        Caducidad = DateTime.Today.AddDays(5),
+                        Disponible = p.StockActual
+                    });
+                }
+            }
+        }
+
+        private void RecargarProveedoresActivos()
+        {
+            _catalogoProveedores.Clear();
+            var activos = SincronizacionPosService.ObtenerProveedoresActivos();
+
+            foreach (var prov in activos)
+            {
+                _catalogoProveedores.Add(new ItemReferencia(
+                    codigo: $"PRV-{prov.Id:D2}",
+                    codigoBarras: string.Empty,
+                    nombre: prov.Empresa,
+                    subtitulo: "Proveedor activo",
+                    tipo: "Proveedor"));
+            }
         }
 
         // =========================================================================
@@ -193,7 +219,7 @@ namespace MiPOS.Vistas
                 "Categoría" => _catalogoCategorias,
                 "Proveedor" => _catalogoProveedores,
                 "Lote específico" => _lotesCaducidad.Select(l => new ItemReferencia(
-                    l.Lote, l.Sku, $"{l.Producto} ({l.Lote})", $"Caduca: {l.Caducidad:dd/MM/yyyy} • Disp: {l.Disponible}", "Lote")),
+                    l.Lote, l.Sku, $"{l.Producto} ({l.Lote})", $"Caduca: {l.Caducidad:dd/MM/yyyy} • Disp: {l.Disponible:0.##}", "Lote", l.ProductoId)),
                 _ => _catalogoProductos
             };
         }
@@ -235,7 +261,6 @@ namespace MiPOS.Vistas
                 string alcance = ObtenerTextoCombo(CboAlcancePromocion);
                 var fuente = ObtenerFuentePorAlcance(alcance).ToList();
 
-                // Prioriza coincidencia exacta por código de barras o SKU (soporte lector)
                 ItemReferencia? exacto = fuente.FirstOrDefault(x =>
                     string.Equals(x.CodigoBarras, texto, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(x.Codigo, texto, StringComparison.OrdinalIgnoreCase));
@@ -539,6 +564,8 @@ namespace MiPOS.Vistas
                 if (idx >= 0) _promociones[idx] = regla;
             }
 
+            PromocionesActualizadas?.Invoke();
+
             LimpiarFormulario();
             OcultarPanelFormulario();
             AplicarFiltrosPromociones();
@@ -686,6 +713,7 @@ namespace MiPOS.Vistas
             if (sender is FrameworkElement { DataContext: ReglaPromocion promo } && promo.PuedeAlternarEstado)
             {
                 promo.Activa = !promo.Activa;
+                PromocionesActualizadas?.Invoke();
                 AplicarFiltrosPromociones();
                 ActualizarResumenPromociones();
             }
@@ -711,7 +739,6 @@ namespace MiPOS.Vistas
             SeleccionarComboPorTexto(CboTipoPromocion, promo.TipoMecanica);
             ActualizarMecanicaUI();
 
-            // Restaurar campos según mecánica
             SeleccionarComboPorTexto(CboModoDescuentoDirecto, promo.ModoDescuentoDirecto);
             TxtValorDescuentoDirecto.Text = promo.ValorDirecto > 0 ? promo.ValorDirecto.ToString(CultureInfo.InvariantCulture) : "15";
             SeleccionarComboPorTexto(CboUnidadCompraMinima, promo.UnidadCompraMinima);
@@ -776,6 +803,7 @@ namespace MiPOS.Vistas
             }
 
             _promociones.Remove(promo);
+            PromocionesActualizadas?.Invoke();
             AplicarFiltrosPromociones();
             ActualizarResumenPromociones();
         }
@@ -900,7 +928,12 @@ namespace MiPOS.Vistas
 
         // Navegación pestañas
         private void BtnTabPromociones_Click(object sender, RoutedEventArgs e) => MostrarVistaPromociones();
-        private void BtnTabCaducidad_Click(object sender, RoutedEventArgs e) => MostrarVistaCaducidad();
+        private void BtnTabCaducidad_Click(object sender, RoutedEventArgs e)
+        {
+            RecargarCatalogoYLotesDesdeBd();
+            FiltrarLotesCaducidad();
+            MostrarVistaCaducidad();
+        }
 
         private void MostrarVistaPromociones()
         {
@@ -955,7 +988,7 @@ namespace MiPOS.Vistas
             CboAlcancePromocion.SelectedIndex = 3; // Lote específico
             ActualizarAlcanceUI();
 
-            AgregarReferenciaChip(new ItemReferencia(lote.Lote, lote.Sku, $"{lote.Producto} ({lote.Lote})", "Lote", "Lote"));
+            AgregarReferenciaChip(new ItemReferencia(lote.Lote, lote.Sku, $"{lote.Producto} ({lote.Lote})", "Lote", "Lote", lote.ProductoId));
             CboTipoPromocion.SelectedIndex = 5; // Liquidación por Caducidad
             ActualizarMecanicaUI();
 
@@ -1018,21 +1051,25 @@ namespace MiPOS.Vistas
         // =========================================================================
         public sealed class ItemReferencia
         {
+            public int ProductoId { get; set; }
             public string Codigo { get; set; }
             public string CodigoBarras { get; set; }
             public string Nombre { get; set; }
             public string Subtitulo { get; set; }
             public string Tipo { get; set; }
+            public decimal PrecioUnitario { get; set; }
 
             public string EtiquetaChip => $"{Nombre} ({Codigo})";
 
-            public ItemReferencia(string codigo, string codigoBarras, string nombre, string subtitulo, string tipo)
+            public ItemReferencia(string codigo, string codigoBarras, string nombre, string subtitulo, string tipo, int productoId = 0, decimal precioUnitario = 0m)
             {
+                ProductoId = productoId;
                 Codigo = codigo;
                 CodigoBarras = codigoBarras;
                 Nombre = nombre;
                 Subtitulo = subtitulo;
                 Tipo = tipo;
+                PrecioUnitario = precioUnitario;
             }
         }
 
@@ -1045,11 +1082,12 @@ namespace MiPOS.Vistas
 
         public sealed class LoteCaducidad
         {
+            public int ProductoId { get; set; }
             public string Sku { get; set; } = string.Empty;
             public string Producto { get; set; } = string.Empty;
             public string Lote { get; set; } = string.Empty;
             public DateTime Caducidad { get; set; }
-            public int Disponible { get; set; }
+            public decimal Disponible { get; set; }
 
             public string DiasRestantesTexto
             {
@@ -1114,7 +1152,6 @@ namespace MiPOS.Vistas
             public bool Activa { get; set; } = true;
             public bool Acumulable { get; set; }
 
-            // Propiedades calculadas para tabla
             public string EstadoCalculado
             {
                 get
@@ -1133,6 +1170,44 @@ namespace MiPOS.Vistas
                 : "Promoción vencida (edita la fecha fin para reactivarla)";
 
             public string SubtituloPromo => Acumulable ? "Acumulable" : "No acumulable";
+
+            public bool AplicaHoyYEnEsteMomento(DateTime momento)
+            {
+                if (EstadoCalculado != "Activa") return false;
+
+                if (DiasSemana.Count > 0)
+                {
+                    string diaActual = momento.DayOfWeek switch
+                    {
+                        DayOfWeek.Monday => "L",
+                        DayOfWeek.Tuesday => "M",
+                        DayOfWeek.Wednesday => "X",
+                        DayOfWeek.Thursday => "J",
+                        DayOfWeek.Friday => "V",
+                        DayOfWeek.Saturday => "S",
+                        DayOfWeek.Sunday => "D",
+                        _ => "L"
+                    };
+                    if (!DiasSemana.Contains(diaActual)) return false;
+                }
+
+                if (RestringirHorario &&
+                    TimeSpan.TryParse(HoraInicio, out TimeSpan ini) &&
+                    TimeSpan.TryParse(HoraFin, out TimeSpan fin))
+                {
+                    TimeSpan actual = momento.TimeOfDay;
+                    if (fin >= ini)
+                    {
+                        if (actual < ini || actual > fin) return false;
+                    }
+                    else
+                    {
+                        if (actual < ini && actual > fin) return false;
+                    }
+                }
+
+                return true;
+            }
 
             public string AlcanceResumen
             {

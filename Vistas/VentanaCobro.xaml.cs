@@ -20,7 +20,7 @@ namespace MiPOS.Vistas
     {
         private readonly decimal _totalVenta;
         private readonly List<object> _articulosVenta;
-        private readonly string _folioTicket;
+        private string _folioTicket;
 
         private readonly RepositorioCuentasYEnvases _repoCuentas = new();
         private List<ClienteFiadoItem> _clientesRegistrados = new();
@@ -475,19 +475,6 @@ namespace MiPOS.Vistas
                     return;
                 }
 
-                int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
-                var resCargo = _repoCuentas.RegistrarMovimientoCliente(cliente.Id, "Cargo", montoCargoFiado, null, usuarioId);
-                if (!resCargo.Exitoso)
-                {
-                    MessageBox.Show(resCargo.Mensaje, "Error al registrar fiado", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-
-                decimal nuevoSaldoCliente = cliente.SaldoActual + montoCargoFiado;
-                cliente.SaldoActual = nuevoSaldoCliente;
-
-                RegistrarEnBitacoraCliente(cliente.Id, _folioTicket, ConstruirResumenConceptoTicket(), montoCargoFiado, nuevoSaldoCliente);
-
                 if (montoCargoFiado > 0m)
                 {
                     PagosAplicados.Add(new PagoVenta
@@ -501,11 +488,6 @@ namespace MiPOS.Vistas
                 ClienteFiadoSeleccionado = cliente;
                 EsVentaFiada = true;
                 MontoFiado = montoCargoFiado;
-
-                if (ChkEnviarWhatsApp.IsChecked == true)
-                {
-                    EnviarTicketWhatsApp(cliente, montoCargoFiado, nuevoSaldoCliente);
-                }
 
                 DialogResult = true;
                 Close();
@@ -530,6 +512,32 @@ namespace MiPOS.Vistas
 
             DialogResult = true;
             Close();
+        }
+
+        public void ConfirmarVentaFiadaRegistrada(string folio)
+        {
+            if (!EsVentaFiada || ClienteFiadoSeleccionado == null || MontoFiado <= 0m)
+                return;
+
+            if (!string.IsNullOrWhiteSpace(folio))
+                _folioTicket = folio;
+
+            ClienteFiadoSeleccionado.SaldoActual += MontoFiado;
+            bool bitacoraGuardada = RegistrarEnBitacoraCliente(
+                ClienteFiadoSeleccionado.Id,
+                _folioTicket,
+                ConstruirResumenConceptoTicket(),
+                MontoFiado,
+                ClienteFiadoSeleccionado.SaldoActual);
+
+            if (!bitacoraGuardada)
+            {
+                MessageBox.Show("La venta y el cargo quedaron registrados en la base de datos, pero no se pudo actualizar el historial local del cliente.",
+                    "Historial de fiado", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            if (ChkEnviarWhatsApp.IsChecked == true)
+                EnviarTicketWhatsApp(ClienteFiadoSeleccionado, MontoFiado, ClienteFiadoSeleccionado.SaldoActual);
         }
 
         private void BtnCancelar_Click(object sender, RoutedEventArgs e)
@@ -564,7 +572,7 @@ namespace MiPOS.Vistas
             return $"Ticket {_folioTicket}: {resumen}";
         }
 
-        private static void RegistrarEnBitacoraCliente(int clienteId, string folio, string concepto, decimal cargo, decimal saldoResultante)
+        private static bool RegistrarEnBitacoraCliente(int clienteId, string folio, string concepto, decimal cargo, decimal saldoResultante)
         {
             try
             {
@@ -591,22 +599,27 @@ namespace MiPOS.Vistas
 
                 string json = JsonSerializer.Serialize(bitacora, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(RutaBitacoraCuentas, json);
+                return true;
             }
-            catch { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                return false;
+            }
         }
 
         private void EnviarTicketWhatsApp(Cliente cliente, decimal montoCargado, decimal nuevoSaldoTotal)
         {
             string digitos = new string((cliente.Telefono ?? string.Empty).Where(char.IsDigit).ToArray());
-            if (digitos.Length < 10)
+            if (digitos.Length == 10)
             {
-                MessageBox.Show($"La venta se cargó a la cuenta de '{cliente.Nombre}', pero no tiene un número de teléfono válido (10 dígitos) para enviar WhatsApp.",
+                digitos = "52" + digitos;
+            }
+            else if (digitos.Length != 12 || !digitos.StartsWith("52", StringComparison.Ordinal))
+            {
+                MessageBox.Show($"La venta se cargó a la cuenta de '{cliente.Nombre}', pero el teléfono no tiene un formato mexicano válido para WhatsApp.",
                     "WhatsApp", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-
-            if (digitos.Length == 10)
-                digitos = "52" + digitos;
 
             var sb = new StringBuilder();
             sb.AppendLine("*COMPROBANTE DE COMPRA A CRÉDITO (FIADO)*");

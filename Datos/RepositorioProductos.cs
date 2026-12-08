@@ -178,5 +178,51 @@ namespace MiPOS.Datos
                 return (false, "Ya existe otro producto con ese código de barras.");
             }
         }
+public List<Producto> ObtenerTodosIncluyendoBajas(string filtro = "")
+        {
+            var lista = new List<Producto>();
+            using var conexion = ConexionBD.ObtenerConexion();
+            using var cmd = conexion.CreateCommand();
+
+            if (string.IsNullOrWhiteSpace(filtro))
+            {
+                cmd.CommandText = @"
+                    SELECT Id, CodigoBarras, Nombre, EsGranel, UnidadMedida, PrecioVenta, CostoPromedio,
+                           StockActual, StockMinimo, ControlaCaducidad, Activo, FechaCreacion
+                    FROM Productos
+                    ORDER BY Activo DESC, Nombre ASC;";
+            }
+            else
+            {
+                cmd.CommandText = @"
+                    SELECT Id, CodigoBarras, Nombre, EsGranel, UnidadMedida, PrecioVenta, CostoPromedio,
+                           StockActual, StockMinimo, ControlaCaducidad, Activo, FechaCreacion
+                    FROM Productos
+                    WHERE LOWER(Nombre) LIKE LOWER(@filtro) OR LOWER(CodigoBarras) LIKE LOWER(@filtro)
+                    ORDER BY Activo DESC, Nombre ASC;";
+                cmd.Parameters.AddWithValue("@filtro", $"%{filtro.Trim()}%");
+            }
+
+            using var lector = cmd.ExecuteReader();
+            while (lector.Read())
+                lista.Add(MapearProducto(lector));
+
+            return lista;
+        }
+
+        public (bool Exitoso, string Mensaje) CambiarEstadoActivo(int productoId, bool activo)
+        {
+            using var conexion = ConexionBD.ObtenerConexion();
+            using var cmd = conexion.CreateCommand();
+            cmd.CommandText = "UPDATE Productos SET Activo = @activo WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("@activo", activo ? 1 : 0);
+            cmd.Parameters.AddWithValue("@id", productoId);
+
+            int filas = cmd.ExecuteNonQuery();
+            return filas > 0
+                ? (true, activo ? "Producto reactivado (Alta)." : "Producto dado de baja.")
+                : (false, "No se encontró el producto.");
+        }
+
     }
 }
