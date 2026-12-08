@@ -1,0 +1,72 @@
+<Window x:Class="MiPOS.Vistas.VentanaPinSupervisor"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Autorización de supervisor"
+        Height="290" Width="360"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="#F4F6F9">
+    <Border Margin="20" Padding="20" Background="White" CornerRadius="12">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.12"/>
+        </Border.Effect>
+
+        <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Autorización requerida"
+                       FontSize="18"
+                       FontWeight="Bold"
+                       Foreground="#1E293B"
+                       HorizontalAlignment="Center"/>
+
+            <TextBlock x:Name="TxtMotivoAccion"
+                       Text="Ingrese el PIN de supervisor o administrador"
+                       FontSize="12"
+                       Foreground="#64748B"
+                       TextWrapping="Wrap"
+                       TextAlignment="Center"
+                       Margin="0,6,0,16"/>
+
+            <PasswordBox x:Name="TxtPin"
+                         Height="38"
+                         Padding="10,6"
+                         FontSize="16"
+                         HorizontalContentAlignment="Center"
+                         MaxLength="8"
+                         Margin="0,0,0,14"/>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0"
+                        Content="Cancelar"
+                        Height="36"
+                        Background="#E2E8F0"
+                        Foreground="#1E293B"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        Click="BtnCancelar_Click"/>
+
+                <Button Grid.Column="2"
+                        Content="Autorizar"
+                        Height="36"
+                        FontWeight="SemiBold"
+                        Background="#0F766E"
+                        Foreground="White"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        Click="BtnAutorizar_Click"/>
+            </Grid>
+
+            <TextBlock x:Name="TxtError"
+                       Foreground="#DC2626"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       TextAlignment="Center"
+                       Margin="0,12,0,0"/>
+        </StackPanel>
+    </Border>
+</Window>

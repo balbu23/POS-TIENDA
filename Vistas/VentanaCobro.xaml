@@ -1,0 +1,494 @@
+<Window x:Class="MiPOS.Vistas.VentanaCobro"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Cobrar venta (F1)"
+        Height="660" Width="740"
+        MinHeight="610" MinWidth="680"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="#DCE6DE"
+        FontFamily="Segoe UI Variable Display, Segoe UI"
+        PreviewKeyDown="Window_PreviewKeyDown">
+
+    <Window.Resources>
+        <!-- TextBox con Placeholder mediante Tag -->
+        <Style x:Key="CampoTexto" TargetType="TextBox">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#143628"/>
+            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8">
+                            <Grid>
+                                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="PlaceholderText"
+                                           Text="{TemplateBinding Tag}"
+                                           Margin="11,0,10,0"
+                                           VerticalAlignment="Center"
+                                           Foreground="#7B9688"
+                                           FontSize="12.5"
+                                           TextTrimming="CharacterEllipsis"
+                                           IsHitTestVisible="False"
+                                           Visibility="Collapsed"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#1D5B79"/>
+                                <Setter TargetName="Bd" Property="BorderThickness" Value="1.6"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Input destacado para monto a pagar -->
+        <Style x:Key="CampoMontoPrincipal" TargetType="TextBox" BasedOn="{StaticResource CampoTexto}">
+            <Setter Property="Height" Value="42"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontWeight" Value="ExtraBold"/>
+            <Setter Property="Background" Value="#EDF7F1"/>
+            <Setter Property="BorderBrush" Value="#1E4D3B"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+        </Style>
+
+        <Style x:Key="EtiquetaCampo" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#143628"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+
+        <!-- Selector segmentado de Método de Pago -->
+        <Style x:Key="ChipMetodoPago" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#143628"/>
+            <Setter Property="Background" Value="#E4EDE6"/>
+            <Setter Property="BorderBrush" Value="#B4C9B8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="9"
+                                Padding="12,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#D3E4D7"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#144359"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Botones rápidos de billetes -->
+        <Style x:Key="BotonBilleteRapido" TargetType="Button">
+            <Setter Property="Height" Value="29"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="#E3ECE5"/>
+            <Setter Property="Foreground" Value="#143628"/>
+            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1E4D3B"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#143628"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Botones principales -->
+        <Style x:Key="BotonVerde" TargetType="Button">
+            <Setter Property="Background" Value="#1E4D3B"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Padding" Value="22,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#143628"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background" Value="#A5B8AC"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="BotonAzul" TargetType="Button">
+            <Setter Property="Background" Value="#1D5B79"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="42"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#144359"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background" Value="#A5B8AC"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="BotonSecundario" TargetType="Button">
+            <Setter Property="Background" Value="#D5E3D7"/>
+            <Setter Property="Foreground" Value="#143628"/>
+            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="9" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#C3D6C6"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border Margin="14" Padding="18" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="12"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="12"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="12"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="12"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="12"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 1. ENCABEZADO -->
+            <DockPanel Grid.Row="0" LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left">
+                    <TextBlock Text="Cobrar Venta (F1)" FontSize="19" FontWeight="ExtraBold" Foreground="#143628"/>
+                    <TextBlock Text="Cobro directo, pagos combinados o asignación a cuenta de crédito (Fiado)"
+                               FontSize="12" Foreground="#4B6659"/>
+                </StackPanel>
+
+                <Border DockPanel.Dock="Right" Background="#FDE6C4" BorderBrush="#E5B978" BorderThickness="1"
+                        CornerRadius="8" Padding="10,4" VerticalAlignment="Center">
+                    <TextBlock Text="Ticket bloqueado durante el cobro" FontSize="11.5" FontWeight="Bold" Foreground="#9C4E00"/>
+                </Border>
+            </DockPanel>
+
+            <!-- 2. TARJETAS KPI: TOTAL A COBRAR / FALTANTE / CAMBIO -->
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Background="#E3EFE6" BorderBrush="#9BB8A0" BorderThickness="1.2" CornerRadius="11" Padding="12,9">
+                    <StackPanel>
+                        <TextBlock Text="TOTAL A COBRAR" FontSize="11" FontWeight="Bold" Foreground="#4B6659"/>
+                        <TextBlock x:Name="TxtTotalPagar" Text="$0.00" FontSize="23" FontWeight="ExtraBold" Foreground="#143628" Margin="0,1,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="BorderKpiFaltante" Grid.Column="2" Background="#FAD9D9" BorderBrush="#E2A3A3" BorderThickness="1.2" CornerRadius="11" Padding="12,9">
+                    <StackPanel>
+                        <TextBlock Text="FALTANTE" FontSize="11" FontWeight="Bold" Foreground="#A32B2B"/>
+                        <TextBlock x:Name="TxtFaltante" Text="$0.00" FontSize="21" FontWeight="ExtraBold" Foreground="#A32B2B" Margin="0,1,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="4" Background="#DCEBF3" BorderBrush="#9CC2D6" BorderThickness="1.2" CornerRadius="11" Padding="12,9">
+                    <StackPanel>
+                        <TextBlock Text="CAMBIO A DEVOLVER" FontSize="11" FontWeight="Bold" Foreground="#164A63"/>
+                        <TextBlock x:Name="TxtCambio" Text="$0.00" FontSize="21" FontWeight="ExtraBold" Foreground="#164A63" Margin="0,1,0,0"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- 3. SELECTOR DE MÉTODO DE PAGO -->
+            <Grid Grid.Row="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <RadioButton x:Name="RbMetodoEfectivo" Grid.Column="0" Content="Efectivo"
+                             Style="{StaticResource ChipMetodoPago}" IsChecked="True" Checked="MetodoPago_Changed"/>
+                <RadioButton x:Name="RbMetodoTarjeta" Grid.Column="2" Content="Tarjeta (Déb / Créd)"
+                             Style="{StaticResource ChipMetodoPago}" Checked="MetodoPago_Changed"/>
+                <RadioButton x:Name="RbMetodoTransferencia" Grid.Column="4" Content="Transferencia"
+                             Style="{StaticResource ChipMetodoPago}" Checked="MetodoPago_Changed"/>
+                <RadioButton x:Name="RbMetodoFiado" Grid.Column="6" Content="Fiado (Crédito)"
+                             Style="{StaticResource ChipMetodoPago}" Checked="MetodoPago_Changed"/>
+            </Grid>
+
+            <!-- 4A. PANEL DINÁMICO: PAGO NORMAL (EFECTIVO / TARJETA / TRANSFERENCIA) -->
+            <Border x:Name="PanelPagoNormal" Grid.Row="6" Background="#E6EFE8" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="11" Padding="12">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="170"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Monto recibido -->
+                        <StackPanel Grid.Column="0">
+                            <TextBlock x:Name="TxtEtiquetaMonto" Text="Efectivo recibido ($) *:" Style="{StaticResource EtiquetaCampo}"/>
+                            <TextBox x:Name="TxtMontoPago" Style="{StaticResource CampoMontoPrincipal}"
+                                     TextChanged="TxtMontoPago_TextChanged"
+                                     PreviewKeyDown="TxtMontoPago_PreviewKeyDown"/>
+                        </StackPanel>
+
+                        <!-- Campos específicos de Tarjeta (Tipo + Autorización) -->
+                        <Grid x:Name="PanelCamposTarjeta" Grid.Column="2" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="125"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Tipo de tarjeta *:" Style="{StaticResource EtiquetaCampo}"/>
+                                <ComboBox x:Name="CboTipoTarjeta" Height="42" FontSize="13" FontWeight="SemiBold" SelectedIndex="0"
+                                          SelectionChanged="CamposTarjeta_Changed">
+                                    <ComboBoxItem Content="Débito"/>
+                                    <ComboBoxItem Content="Crédito"/>
+                                </ComboBox>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Número de autorización *:" Style="{StaticResource EtiquetaCampo}"/>
+                                <TextBox x:Name="TxtNumAutorizacion" Height="42" Style="{StaticResource CampoTexto}"
+                                         Tag="Folio / Aut. voucher"
+                                         TextChanged="CamposTarjeta_Changed"
+                                         PreviewKeyDown="TxtMontoPago_PreviewKeyDown"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Campo opcional de Transferencia -->
+                        <StackPanel x:Name="PanelCampoTransferencia" Grid.Column="2" Visibility="Collapsed">
+                            <TextBlock Text="Referencia / Clave rastreo (opcional):" Style="{StaticResource EtiquetaCampo}"/>
+                            <TextBox x:Name="TxtRefTransferencia" Height="42" Style="{StaticResource CampoTexto}"
+                                     Tag="Ej. SPEI-94821 o nombre de titular"
+                                     PreviewKeyDown="TxtMontoPago_PreviewKeyDown"/>
+                        </StackPanel>
+
+                        <!-- Botones rápidos de billetes (cuando Efectivo está activo) -->
+                        <StackPanel x:Name="PanelBotonesRapidosEfectivo" Grid.Column="2" VerticalAlignment="Bottom" Margin="0,0,0,4">
+                            <TextBlock Text="Acceso rápido billetes:" Style="{StaticResource EtiquetaCampo}" Margin="0,0,0,6"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Exacto" Style="{StaticResource BotonBilleteRapido}" Tag="EXACTO" Click="BtnBilleteRapido_Click"/>
+                                <Button Content="$50" Style="{StaticResource BotonBilleteRapido}" Tag="50" Click="BtnBilleteRapido_Click"/>
+                                <Button Content="$100" Style="{StaticResource BotonBilleteRapido}" Tag="100" Click="BtnBilleteRapido_Click"/>
+                                <Button Content="$200" Style="{StaticResource BotonBilleteRapido}" Tag="200" Click="BtnBilleteRapido_Click"/>
+                                <Button Content="$500" Style="{StaticResource BotonBilleteRapido}" Tag="500" Click="BtnBilleteRapido_Click"/>
+                                <Button Content="$1,000" Style="{StaticResource BotonBilleteRapido}" Tag="1000" Margin="0" Click="BtnBilleteRapido_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Botón Agregar Pago Parcial / Mixto -->
+                        <Button x:Name="BtnAgregarPago" Grid.Column="4" Content="+ Agregar pago"
+                                Style="{StaticResource BotonAzul}" VerticalAlignment="Bottom"
+                                Click="BtnAgregarPago_Click"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 4B. PANEL DINÁMICO: FIADO (CRÉDITO A CLIENTE REGISTRADO) -->
+            <Border x:Name="PanelFiado" Grid.Row="6" Visibility="Collapsed"
+                    Background="#FDF3E4" BorderBrush="#E5B978" BorderThickness="1.2" CornerRadius="11" Padding="12">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="195"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Filtrar cliente:" Style="{StaticResource EtiquetaCampo}"/>
+                            <TextBox x:Name="TxtBuscarClienteFiado" Style="{StaticResource CampoTexto}"
+                                     Tag="Nombre o teléfono..."
+                                     TextChanged="TxtBuscarClienteFiado_TextChanged"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Cliente registrado (Cuenta por cobrar) *:" Style="{StaticResource EtiquetaCampo}"/>
+                            <ComboBox x:Name="CboClienteFiado" Height="36" FontSize="13" FontWeight="SemiBold"
+                                      DisplayMemberPath="TextoSelector"
+                                      SelectionChanged="CboClienteFiado_SelectionChanged"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Resumen de saldo del cliente seleccionado -->
+                    <Border x:Name="BorderInfoCredito" Background="#FFFFFF" BorderBrush="#D9C6A8" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="TxtCliSaldoActual" Grid.Column="0" Text="Saldo actual: $0.00" FontSize="12" FontWeight="SemiBold" Foreground="#4B6659"/>
+                            <TextBlock x:Name="TxtCliDisponible" Grid.Column="1" Text="Disponible: $0.00" FontSize="12" FontWeight="Bold" Foreground="#1E4D3B" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="TxtCliNuevoSaldo" Grid.Column="2" Text="Nuevo saldo: $0.00" FontSize="12" FontWeight="Bold" Foreground="#9C4E00" HorizontalAlignment="Right"/>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock x:Name="TxtAlertaCredito" Visibility="Collapsed"
+                               Text="El monto excede el crédito disponible del cliente seleccionado."
+                               FontSize="12" FontWeight="Bold" Foreground="#A32B2B" Margin="0,0,0,6"/>
+
+                    <!-- Checkbox WhatsApp -->
+                    <DockPanel LastChildFill="False">
+                        <CheckBox x:Name="ChkEnviarWhatsApp" DockPanel.Dock="Left" IsChecked="True"
+                                  Content="Enviar ticket por WhatsApp al cliente"
+                                  FontSize="12.5" FontWeight="Bold" Foreground="#156938" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtTelefonoWhatsApp" DockPanel.Dock="Right" Text="Tel: Sin teléfono registrado"
+                                   FontSize="12" FontWeight="SemiBold" Foreground="#4B6659" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 5. LISTA CENTRAL DE PAGOS APLICADOS (PARA PAGOS ÚNICOS O COMBINADOS) -->
+            <Border Grid.Row="8" Background="#F4F8F5" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="10" Padding="4">
+                <Grid>
+                    <DataGrid x:Name="GridPagos"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              CanUserResizeRows="False"
+                              HeadersVisibility="Column"
+                              FontSize="12.5"
+                              RowHeight="34"
+                              Background="Transparent"
+                              BorderThickness="0"
+                              GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="#D2E0D4">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Método de Pago" Binding="{Binding Metodo}" Width="140" FontWeight="Bold"/>
+                            <DataGridTextColumn Header="Detalle / Autorización" Binding="{Binding Detalle}" Width="*"/>
+                            <DataGridTextColumn Header="Monto Aplicado" Binding="{Binding Monto, StringFormat=C2}" Width="125" FontWeight="Bold"/>
+                            <DataGridTemplateColumn Header="" Width="46">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="✕" Width="26" Height="24" FontSize="11" FontWeight="Bold"
+                                                Background="#FAD9D9" Foreground="#A32B2B" BorderThickness="0"
+                                                Cursor="Hand" ToolTip="Quitar pago"
+                                                Click="BtnQuitarPagoFila_Click"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock x:Name="PanelSinPagosHint"
+                               Text="Presiona Enter o 'Confirmar cobro' para aplicar el pago directo, o usa '+ Agregar pago' para combinar métodos."
+                               FontSize="12" Foreground="#6C8778" TextWrapping="Wrap" TextAlignment="Center"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,0" IsHitTestVisible="False"/>
+                </Grid>
+            </Border>
+
+            <!-- 6. PIE DE ACCIONES -->
+            <DockPanel Grid.Row="10" LastChildFill="False">
+                <TextBlock DockPanel.Dock="Left" Text="Esc: Cancelar  •  Enter: Confirmar / Agregar"
+                           FontSize="12" FontWeight="SemiBold" Foreground="#4B6659" VerticalAlignment="Center"/>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="BtnCancelar" Content="Cancelar (Esc)" Style="{StaticResource BotonSecundario}"
+                            Margin="0,0,10,0" Click="BtnCancelar_Click"/>
+                    <Button x:Name="BtnConfirmar" Content="Confirmar cobro (Enter)" Style="{StaticResource BotonVerde}"
+                            Click="BtnConfirmar_Click"/>
+                </StackPanel>
+            </DockPanel>
+        </Grid>
+    </Border>
+</Window>

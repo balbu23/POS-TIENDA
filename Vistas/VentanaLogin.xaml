@@ -1,0 +1,370 @@
+<Window x:Class="MiPOS.Vistas.VentanaLogin"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MiPOS - Iniciar sesión"
+        Width="444"
+        SizeToContent="Height"
+        MinHeight="530"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="#DCE6DE"
+        FontFamily="Segoe UI Variable Display, Segoe UI"
+        PreviewKeyDown="Window_PreviewKeyDown">
+
+    <Window.Resources>
+        <!-- Contenedor estilizado para campos de entrada -->
+        <Style x:Key="ContenedorInput" TargetType="Border">
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="BorderThickness" Value="1.2"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="12,0,8,0"/>
+        </Style>
+
+        <!-- Botón principal verde oscuro de la marca con animación suave -->
+        <Style x:Key="BotonPrincipalMiPOS" TargetType="Button">
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="10" Padding="16,0">
+                            <Border.Background>
+                                <SolidColorBrush Color="#1E4D3B"/>
+                            </Border.Background>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <EventTrigger RoutedEvent="MouseEnter">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <ColorAnimation Storyboard.TargetName="Bd"
+                                                        Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                                        To="#143628" Duration="0:0:0.16"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                            <EventTrigger RoutedEvent="MouseLeave">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <ColorAnimation Storyboard.TargetName="Bd"
+                                                        Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                                        To="#1E4D3B" Duration="0:0:0.16"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background">
+                                    <Setter.Value>
+                                        <SolidColorBrush Color="#0E261C"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background">
+                                    <Setter.Value>
+                                        <SolidColorBrush Color="#5E7D6F"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Botón discreto del ojo dentro del campo de contraseña -->
+        <Style x:Key="BotonOjoPassword" TargetType="Button">
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="7">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E6EFE8"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#D5E3D7"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="22">
+        <Border Background="#F7FAF7"
+                BorderBrush="#B7CCB9"
+                BorderThickness="1"
+                CornerRadius="18"
+                Padding="30,28,30,20">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24"
+                                  ShadowDepth="5"
+                                  Direction="270"
+                                  Color="#143628"
+                                  Opacity="0.14"/>
+            </Border.Effect>
+
+            <StackPanel>
+                <!-- 1. CABECERA CON LOGOTIPO VECTORIAL POS Y TÍTULO -->
+                <StackPanel HorizontalAlignment="Center" Margin="0,2,0,22">
+                    <Border Width="60" Height="60"
+                            CornerRadius="16"
+                            Background="#1E4D3B"
+                            BorderBrush="#9BB8A0"
+                            BorderThickness="1.5"
+                            HorizontalAlignment="Center"
+                            Margin="0,0,0,12">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Color="#143628" Opacity="0.18"/>
+                        </Border.Effect>
+                        <Viewbox Width="30" Height="30">
+                            <Canvas Width="24" Height="24">
+                                <Path Fill="#FFFFFF"
+                                      Data="M4,3H20A2,2 0 0,1 22,5V9A2,2 0 0,1 20,11H19V19A2,2 0 0,1 17,21H7A2,2 0 0,1 5,19V11H4A2,2 0 0,1 2,9V5A2,2 0 0,1 4,3M4,5V9H20V5H4M7,11V19H17V11H7M9,13H15V15H9V13Z"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Border>
+
+                    <TextBlock Text="MiPOS"
+                               FontSize="27"
+                               FontWeight="ExtraBold"
+                               Foreground="#143628"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="Acceso al punto de venta"
+                               FontSize="13"
+                               FontWeight="Medium"
+                               Foreground="#4B6659"
+                               HorizontalAlignment="Center"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <!-- 2. CAMPO: USUARIO -->
+                <TextBlock Text="Usuario"
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           Foreground="#143628"
+                           Margin="2,0,0,5"/>
+
+                <Border x:Name="BorderUsuario" Style="{StaticResource ContenedorInput}" Margin="0,0,0,14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Viewbox Grid.Column="0" Width="17" Height="17" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                                <Path x:Name="IconoUsuario"
+                                      Fill="#658274"
+                                      Data="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z"/>
+                            </Canvas>
+                        </Viewbox>
+
+                        <Grid Grid.Column="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="PlaceholderUsuario"
+                                       Text="Nombre de usuario"
+                                       FontSize="13.5"
+                                       Foreground="#869E92"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False"/>
+                            <TextBox x:Name="TxtUsuario"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     FontSize="14"
+                                     FontWeight="Medium"
+                                     Foreground="#143628"
+                                     CaretBrush="#1E4D3B"
+                                     VerticalContentAlignment="Center"
+                                     TextChanged="TxtUsuario_TextChanged"
+                                     GotKeyboardFocus="InputUsuario_FocusChanged"
+                                     LostKeyboardFocus="InputUsuario_FocusChanged"
+                                     PreviewKeyDown="TxtUsuario_PreviewKeyDown"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- 3. CAMPO: CONTRASEÑA + BOTÓN OJO -->
+                <TextBlock Text="Contraseña"
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           Foreground="#143628"
+                           Margin="2,0,0,5"/>
+
+                <Border x:Name="BorderPassword" Style="{StaticResource ContenedorInput}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Viewbox Grid.Column="0" Width="17" Height="17" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                                <Path x:Name="IconoCandado"
+                                      Fill="#658274"
+                                      Data="M12,17A2,2 0 0,0 14,15C14,13.89 13.1,13 12,13A2,2 0 0,0 10,15A2,2 0 0,0 12,17M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V10C4,8.89 4.9,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z"/>
+                            </Canvas>
+                        </Viewbox>
+
+                        <Grid Grid.Column="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="PlaceholderPassword"
+                                       Text="Ingresa tu contraseña"
+                                       FontSize="13.5"
+                                       Foreground="#869E92"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False"/>
+
+                            <PasswordBox x:Name="TxtPassword"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         FontSize="14"
+                                         Foreground="#143628"
+                                         CaretBrush="#1E4D3B"
+                                         VerticalContentAlignment="Center"
+                                         PasswordChanged="TxtPassword_PasswordChanged"
+                                         GotKeyboardFocus="InputPassword_FocusChanged"
+                                         LostKeyboardFocus="InputPassword_FocusChanged"
+                                         PreviewKeyDown="TxtPassword_PreviewKeyDown"/>
+
+                            <TextBox x:Name="TxtPasswordVisible"
+                                     Visibility="Collapsed"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     FontSize="14"
+                                     FontWeight="Medium"
+                                     Foreground="#143628"
+                                     CaretBrush="#1E4D3B"
+                                     VerticalContentAlignment="Center"
+                                     TextChanged="TxtPasswordVisible_TextChanged"
+                                     GotKeyboardFocus="InputPassword_FocusChanged"
+                                     LostKeyboardFocus="InputPassword_FocusChanged"
+                                     PreviewKeyDown="TxtPassword_PreviewKeyDown"/>
+                        </Grid>
+
+                        <Button x:Name="BtnTogglePassword"
+                                Grid.Column="4"
+                                Style="{StaticResource BotonOjoPassword}"
+                                ToolTip="Mostrar contraseña"
+                                Click="BtnTogglePassword_Click">
+                            <Grid>
+                                <Viewbox x:Name="IconoOjoVer" Width="18" Height="18">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Fill="#5B786A"
+                                              Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <Viewbox x:Name="IconoOjoOcultar" Width="18" Height="18" Visibility="Collapsed">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Fill="#1E4D3B"
+                                              Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z"/>
+                                    </Canvas>
+                                </Viewbox>
+                            </Grid>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- 4. ÁREA RESERVADA PARA MENSAJES DE ERROR ESTILIZADOS -->
+                <Border x:Name="BannerError"
+                        Visibility="Collapsed"
+                        Background="#FAD9D9"
+                        BorderBrush="#E2A3A3"
+                        BorderThickness="1"
+                        CornerRadius="9"
+                        Padding="11,8"
+                        Margin="0,12,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Viewbox Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                                <Path Fill="#A32B2B"
+                                      Data="M13,13H11V7H13M13,17H11V15H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z"/>
+                            </Canvas>
+                        </Viewbox>
+
+                        <TextBlock x:Name="TxtMensajeError"
+                                   Grid.Column="2"
+                                   Text=""
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#A32B2B"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+
+                <!-- 5. BOTÓN INICIAR SESIÓN CON ESTADO DE CARGA -->
+                <Button x:Name="BtnEntrar"
+                        Style="{StaticResource BotonPrincipalMiPOS}"
+                        Margin="0,18,0,0"
+                        Click="BtnEntrar_Click">
+                    <Grid>
+                        <TextBlock x:Name="TxtBtnNormal"
+                                   Text="Iniciar sesión"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+
+                        <StackPanel x:Name="PanelBtnCargando"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Visibility="Collapsed">
+                            <Viewbox Width="17" Height="17" RenderTransformOrigin="0.5,0.5" Margin="0,0,9,0">
+                                <Viewbox.RenderTransform>
+                                    <RotateTransform x:Name="SpinnerRotate" Angle="0"/>
+                                </Viewbox.RenderTransform>
+                                <Canvas Width="24" Height="24">
+                                    <Path Stroke="#FFFFFF"
+                                          StrokeThickness="2.8"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          Data="M12,3 A9,9 0 1,1 3,12"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="Verificando..." VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+                </Button>
+
+                <!-- 6. PIE DE PÁGINA DISCRETO -->
+                <Border Height="1" Background="#DCE6DE" Margin="0,20,0,10"/>
+
+                <DockPanel LastChildFill="False">
+                    <TextBlock DockPanel.Dock="Left"
+                               Text="MiPOS • v1.0.0"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="#6E897C"/>
+                    <TextBlock DockPanel.Dock="Right"
+                               Text="Soporte técnico • Punto de Venta"
+                               FontSize="11"
+                               Foreground="#6E897C"
+                               ToolTip="Contacta al administrador de sistemas para restablecer credenciales"/>
+                </DockPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
