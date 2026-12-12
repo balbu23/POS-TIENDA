@@ -7,7 +7,7 @@
         MinHeight="530"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
-        Background="#DCE6DE"
+        Background="#F1EEE7"
         FontFamily="Segoe UI Variable Display, Segoe UI"
         PreviewKeyDown="Window_PreviewKeyDown">
 
@@ -16,7 +16,7 @@
         <Style x:Key="ContenedorInput" TargetType="Border">
             <Setter Property="Height" Value="44"/>
             <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="1.2"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="12,0,8,0"/>
@@ -34,7 +34,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" CornerRadius="10" Padding="16,0">
                             <Border.Background>
-                                <SolidColorBrush Color="#1E4D3B"/>
+                                <SolidColorBrush Color="#145A4C"/>
                             </Border.Background>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -44,7 +44,7 @@
                                     <Storyboard>
                                         <ColorAnimation Storyboard.TargetName="Bd"
                                                         Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
-                                                        To="#143628" Duration="0:0:0.16"/>
+                                                        To="#071821" Duration="0:0:0.16"/>
                                     </Storyboard>
                                 </BeginStoryboard>
                             </EventTrigger>
@@ -53,21 +53,21 @@
                                     <Storyboard>
                                         <ColorAnimation Storyboard.TargetName="Bd"
                                                         Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
-                                                        To="#1E4D3B" Duration="0:0:0.16"/>
+                                                        To="#145A4C" Duration="0:0:0.16"/>
                                     </Storyboard>
                                 </BeginStoryboard>
                             </EventTrigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background">
                                     <Setter.Value>
-                                        <SolidColorBrush Color="#0E261C"/>
+                                        <SolidColorBrush Color="#071821"/>
                                     </Setter.Value>
                                 </Setter>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Background">
                                     <Setter.Value>
-                                        <SolidColorBrush Color="#5E7D6F"/>
+                                        <SolidColorBrush Color="#1E9B83"/>
                                     </Setter.Value>
                                 </Setter>
                             </Trigger>
@@ -93,10 +93,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#E6EFE8"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#FFFFFF"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#D5E3D7"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#FFFFFF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -106,8 +106,8 @@
     </Window.Resources>
 
     <Grid Margin="22">
-        <Border Background="#F7FAF7"
-                BorderBrush="#B7CCB9"
+        <Border Background="#FFFFFF"
+                BorderBrush="#A9E5D1"
                 BorderThickness="1"
                 CornerRadius="18"
                 Padding="30,28,30,20">
@@ -115,7 +115,7 @@
                 <DropShadowEffect BlurRadius="24"
                                   ShadowDepth="5"
                                   Direction="270"
-                                  Color="#143628"
+                                  Color="#071821"
                                   Opacity="0.14"/>
             </Border.Effect>
 
@@ -124,13 +124,13 @@
                 <StackPanel HorizontalAlignment="Center" Margin="0,2,0,22">
                     <Border Width="60" Height="60"
                             CornerRadius="16"
-                            Background="#1E4D3B"
-                            BorderBrush="#9BB8A0"
+                            Background="#145A4C"
+                            BorderBrush="#A9E5D1"
                             BorderThickness="1.5"
                             HorizontalAlignment="Center"
                             Margin="0,0,0,12">
                         <Border.Effect>
-                            <DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Color="#143628" Opacity="0.18"/>
+                            <DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Color="#071821" Opacity="0.18"/>
                         </Border.Effect>
                         <Viewbox Width="30" Height="30">
                             <Canvas Width="24" Height="24">
@@ -143,12 +143,12 @@
                     <TextBlock Text="MiPOS"
                                FontSize="27"
                                FontWeight="ExtraBold"
-                               Foreground="#143628"
+                               Foreground="#071821"
                                HorizontalAlignment="Center"/>
                     <TextBlock Text="Acceso al punto de venta"
                                FontSize="13"
                                FontWeight="Medium"
-                               Foreground="#4B6659"
+                               Foreground="#145A4C"
                                HorizontalAlignment="Center"
                                Margin="0,2,0,0"/>
                 </StackPanel>
@@ -157,7 +157,7 @@
                 <TextBlock Text="Usuario"
                            FontSize="12.5"
                            FontWeight="SemiBold"
-                           Foreground="#143628"
+                           Foreground="#071821"
                            Margin="2,0,0,5"/>
 
                 <Border x:Name="BorderUsuario" Style="{StaticResource ContenedorInput}" Margin="0,0,0,14">
@@ -171,7 +171,7 @@
                         <Viewbox Grid.Column="0" Width="17" Height="17" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
                                 <Path x:Name="IconoUsuario"
-                                      Fill="#658274"
+                                      Fill="#1E9B83"
                                       Data="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z"/>
                             </Canvas>
                         </Viewbox>
@@ -180,7 +180,7 @@
                             <TextBlock x:Name="PlaceholderUsuario"
                                        Text="Nombre de usuario"
                                        FontSize="13.5"
-                                       Foreground="#869E92"
+                                       Foreground="#145A4C"
                                        VerticalAlignment="Center"
                                        IsHitTestVisible="False"/>
                             <TextBox x:Name="TxtUsuario"
@@ -188,8 +188,8 @@
                                      BorderThickness="0"
                                      FontSize="14"
                                      FontWeight="Medium"
-                                     Foreground="#143628"
-                                     CaretBrush="#1E4D3B"
+                                     Foreground="#071821"
+                                     CaretBrush="#145A4C"
                                      VerticalContentAlignment="Center"
                                      TextChanged="TxtUsuario_TextChanged"
                                      GotKeyboardFocus="InputUsuario_FocusChanged"
@@ -203,7 +203,7 @@
                 <TextBlock Text="Contraseña"
                            FontSize="12.5"
                            FontWeight="SemiBold"
-                           Foreground="#143628"
+                           Foreground="#071821"
                            Margin="2,0,0,5"/>
 
                 <Border x:Name="BorderPassword" Style="{StaticResource ContenedorInput}">
@@ -219,7 +219,7 @@
                         <Viewbox Grid.Column="0" Width="17" Height="17" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
                                 <Path x:Name="IconoCandado"
-                                      Fill="#658274"
+                                      Fill="#1E9B83"
                                       Data="M12,17A2,2 0 0,0 14,15C14,13.89 13.1,13 12,13A2,2 0 0,0 10,15A2,2 0 0,0 12,17M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V10C4,8.89 4.9,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z"/>
                             </Canvas>
                         </Viewbox>
@@ -228,7 +228,7 @@
                             <TextBlock x:Name="PlaceholderPassword"
                                        Text="Ingresa tu contraseña"
                                        FontSize="13.5"
-                                       Foreground="#869E92"
+                                       Foreground="#145A4C"
                                        VerticalAlignment="Center"
                                        IsHitTestVisible="False"/>
 
@@ -236,8 +236,8 @@
                                          Background="Transparent"
                                          BorderThickness="0"
                                          FontSize="14"
-                                         Foreground="#143628"
-                                         CaretBrush="#1E4D3B"
+                                         Foreground="#071821"
+                                         CaretBrush="#145A4C"
                                          VerticalContentAlignment="Center"
                                          PasswordChanged="TxtPassword_PasswordChanged"
                                          GotKeyboardFocus="InputPassword_FocusChanged"
@@ -250,8 +250,8 @@
                                      BorderThickness="0"
                                      FontSize="14"
                                      FontWeight="Medium"
-                                     Foreground="#143628"
-                                     CaretBrush="#1E4D3B"
+                                     Foreground="#071821"
+                                     CaretBrush="#145A4C"
                                      VerticalContentAlignment="Center"
                                      TextChanged="TxtPasswordVisible_TextChanged"
                                      GotKeyboardFocus="InputPassword_FocusChanged"
@@ -267,13 +267,13 @@
                             <Grid>
                                 <Viewbox x:Name="IconoOjoVer" Width="18" Height="18">
                                     <Canvas Width="24" Height="24">
-                                        <Path Fill="#5B786A"
+                                        <Path Fill="#1E9B83"
                                               Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z"/>
                                     </Canvas>
                                 </Viewbox>
                                 <Viewbox x:Name="IconoOjoOcultar" Width="18" Height="18" Visibility="Collapsed">
                                     <Canvas Width="24" Height="24">
-                                        <Path Fill="#1E4D3B"
+                                        <Path Fill="#145A4C"
                                               Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z"/>
                                     </Canvas>
                                 </Viewbox>
@@ -350,18 +350,18 @@
                 </Button>
 
                 <!-- 6. PIE DE PÁGINA DISCRETO -->
-                <Border Height="1" Background="#DCE6DE" Margin="0,20,0,10"/>
+                <Border Height="1" Background="#FFFFFF" Margin="0,20,0,10"/>
 
                 <DockPanel LastChildFill="False">
                     <TextBlock DockPanel.Dock="Left"
                                Text="MiPOS • v1.0.0"
                                FontSize="11"
                                FontWeight="SemiBold"
-                               Foreground="#6E897C"/>
+                               Foreground="#145A4C"/>
                     <TextBlock DockPanel.Dock="Right"
                                Text="Soporte técnico • Punto de Venta"
                                FontSize="11"
-                               Foreground="#6E897C"
+                               Foreground="#145A4C"
                                ToolTip="Contacta al administrador de sistemas para restablecer credenciales"/>
                 </DockPanel>
             </StackPanel>

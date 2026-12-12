@@ -563,6 +563,32 @@ namespace MiPOS.Servicios
                 return false;
             }
         }
+        public static void RegistrarDevolucionOCambioEnTurno(
+            string folioCambio,
+            string folioTicketOriginal,
+            decimal diferenciaNeta,
+            string metodoPago,
+            string resumenArticulos)
+        {
+            var now = DateTime.Now;
+            if (diferenciaNeta != 0m)
+            {
+                _estado.MovimientosTurnoActual.Add(new MovimientoFinancieroTurno
+                {
+                    Fecha = now,
+                    Categoria = diferenciaNeta > 0 ? "CambioCobro" : "DevolucionEfectivo",
+                    Folio = folioCambio,
+                    Concepto = $"{(diferenciaNeta > 0 ? "Diferencia cambio" : "Devolución")} ticket {folioTicketOriginal}: {resumenArticulos}",
+                    MetodoPago = metodoPago,
+                    Monto = Math.Abs(diferenciaNeta),
+                    EsIngreso = diferenciaNeta > 0
+                });
+            }
+
+            GuardarEstado();
+            VentasTurnoActualizadas?.Invoke();
+            ReportesActualizados?.Invoke();
+        }
 
         private static string EscaparCsv(string val) =>
             $"\"{(val ?? string.Empty).Replace("\"", "\"\"")}\"";
@@ -735,4 +761,6 @@ namespace MiPOS.Servicios
         public int TotalTickets { get; set; }
         public List<MovimientoFinancieroTurno> Movimientos { get; set; } = new();
     }
+    
+        
 }

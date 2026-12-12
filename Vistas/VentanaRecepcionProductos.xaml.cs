@@ -785,7 +785,7 @@ namespace MiPOS.Vistas
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
                 ResizeMode = ResizeMode.NoResize,
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F1F5F1")),
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFFFF")),
                 FontFamily = FontFamily
             };
 
@@ -801,7 +801,7 @@ namespace MiPOS.Vistas
             {
                 Text = "Se revertirá el stock ingresado y los artículos pasarán en rojo a Catálogo -> Cancelados. Indica el motivo:",
                 FontSize = 12,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#143628")),
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#071821")),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 6, 0, 12)
             });

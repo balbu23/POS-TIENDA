@@ -367,9 +367,9 @@ namespace MiPOS.Vistas
                 if (clienteValido)
                 {
                     TxtFaltante.Text = "Fiado ($0.00)";
-                    TxtFaltante.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#166D3B"));
-                    BorderKpiFaltante.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#D6F2E1"));
-                    BorderKpiFaltante.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8FD1AA"));
+                    TxtFaltante.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C"));
+                    BorderKpiFaltante.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A9E5D1"));
+                    BorderKpiFaltante.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E9B83"));
                 }
                 else
                 {
@@ -403,9 +403,9 @@ namespace MiPOS.Vistas
             if (faltante == 0m)
             {
                 TxtFaltante.Text = "$0.00 (Cubierto)";
-                TxtFaltante.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#166D3B"));
-                BorderKpiFaltante.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#D6F2E1"));
-                BorderKpiFaltante.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8FD1AA"));
+                TxtFaltante.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C"));
+                BorderKpiFaltante.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A9E5D1"));
+                BorderKpiFaltante.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E9B83"));
             }
             else
             {

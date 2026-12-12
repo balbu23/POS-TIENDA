@@ -22,7 +22,7 @@ namespace MiPOS.Servicios
                 WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
                 ResizeMode = ResizeMode.NoResize,
                 Owner = owner,
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DCE6DE")),
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F1EEE7")),
                 FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI")
             };
 
@@ -30,8 +30,8 @@ namespace MiPOS.Servicios
             {
                 Margin = new Thickness(16),
                 Padding = new Thickness(20),
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F7FAF7")),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B7CCB9")),
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFFFF")),
+                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A9E5D1")),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(14)
             };
@@ -42,13 +42,13 @@ namespace MiPOS.Servicios
                 Text = "Permiso de Administrador Requerido",
                 FontSize = 16.5,
                 FontWeight = FontWeights.ExtraBold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#143628"))
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#071821"))
             });
             stack.Children.Add(new TextBlock
             {
                 Text = descripcionAccion,
                 FontSize = 12.5,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4B6659")),
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C")),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 3, 0, 14)
             });
@@ -58,7 +58,7 @@ namespace MiPOS.Servicios
                 Text = "Usuario Administrador *:",
                 FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#143628")),
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#071821")),
                 Margin = new Thickness(0, 0, 0, 4)
             });
 
@@ -77,7 +77,7 @@ namespace MiPOS.Servicios
                 Text = "Contraseña *:",
                 FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#143628")),
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#071821")),
                 Margin = new Thickness(0, 0, 0, 4)
             });
 
@@ -122,7 +122,7 @@ namespace MiPOS.Servicios
                 Content = "Autorizar",
                 Height = 35,
                 Padding = new Thickness(16, 0, 16, 0),
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E4D3B")),
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C")),
                 Foreground = Brushes.White,
                 FontWeight = FontWeights.Bold,
                 Cursor = Cursors.Hand

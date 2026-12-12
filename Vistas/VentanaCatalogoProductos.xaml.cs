@@ -9,6 +9,7 @@ using System.Security;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
@@ -498,7 +499,7 @@ namespace MiPOS.Vistas
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
                 ResizeMode = ResizeMode.NoResize,
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F1F5F1")),
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFFFF")),
                 FontFamily = FontFamily
             };
 
@@ -509,14 +510,14 @@ namespace MiPOS.Vistas
                 Text = "Ajuste Manual de Inventario",
                 FontSize = 17,
                 FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#143628"))
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#071821"))
             });
 
             root.Children.Add(new TextBlock
             {
                 Text = $"{prod.Nombre} (SKU: {prod.CodigoBarras}) • Stock actual: {prod.StockTexto} {prod.UnidadMedida}",
                 FontSize = 12,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4B6659")),
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C")),
                 Margin = new Thickness(0, 3, 0, 14),
                 TextWrapping = TextWrapping.Wrap
             });
@@ -565,7 +566,7 @@ namespace MiPOS.Vistas
                 Height = 36,
                 FontWeight = FontWeights.Bold,
                 Foreground = Brushes.White,
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E4D3B")),
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C")),
                 Cursor = Cursors.Hand
             };
 
@@ -622,7 +623,7 @@ namespace MiPOS.Vistas
         }
 
         // =========================================================================
-        // GUARDAR CAMBIOS (PROTEGIDO POR ADMIN), BAJA/ALTA Y EXPORTACIÓN EXCEL/CSV
+        // GUARDAR CAMBIOS, BAJA/ALTA Y EXPORTACIÓN
         // =========================================================================
         private void BtnGuardarCambios_Click(object sender, RoutedEventArgs e)
         {
@@ -651,7 +652,6 @@ namespace MiPOS.Vistas
                 return;
             }
 
-            // Exigir credenciales de Administrador para modificar datos o precios
             if (!AutorizacionAdminService.SolicitarAutorizacion(this,
                     $"Autoriza modificar los datos o precios de '{_productoSeleccionado.Nombre}'."))
                 return;
@@ -778,7 +778,7 @@ namespace MiPOS.Vistas
             }
             catch (IOException ex)
             {
-                MessageBox.Show($"No se pudo exportar el archivo. Comprueba que no esté abierto en otra aplicación y que tengas permisos de escritura.\n\nDetalle: {ex.Message}",
+                MessageBox.Show($"No se pudo exportar el archivo.\n\nDetalle: {ex.Message}",
                     "Error de exportación", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -829,37 +829,157 @@ namespace MiPOS.Vistas
         }
 
         // =========================================================================
-        // PESTAÑA 2: MERMAS ("CONGELADO POR MERMA")
+        // PESTAÑA 2: MERMAS SINCRONIZADAS CON VENTANA MERMAS + BOTÓN TICKET
         // =========================================================================
         private void RefrescarMermasCatalogo()
         {
             if (GridMermasCatalogo == null) return;
 
-            var todas = SincronizacionPosService.ObtenerProductosCongeladosMerma();
-            BtnTabMermas.Content = $"Mermas ({todas.Count})";
+            var filas = new List<FilaMermaCatalogo>();
+            var foliosGuardados = VentanaMermas.MermasHistorialStorage.CargarTodos();
+            var foliosAgregados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var f in foliosGuardados.OrderByDescending(x => x.Fecha))
+            {
+                foliosAgregados.Add(f.Folio);
+                foreach (var item in f.Items)
+                {
+                    filas.Add(new FilaMermaCatalogo
+                    {
+                        FolioMerma = f.Folio,
+                        Codigo = item.Sku,
+                        NombreProducto = item.NombreProducto,
+                        Proveedor = item.Proveedor,
+                        Cantidad = item.Cantidad,
+                        CostoUnitario = item.CostoUnitario,
+                        ImporteTotal = item.Subtotal,
+                        Estado = f.EstadoCatalogo, // "Congelado por merma" | "Procesado" | "Pérdida"
+                        Motivo = f.MotivoODictamenCompleto,
+                        FechaTexto = f.EsProcesado && f.FechaProcesamiento.HasValue
+                            ? f.FechaProcesamiento.Value.ToString("dd/MM/yyyy HH:mm")
+                            : f.Fecha.ToString("dd/MM/yyyy HH:mm"),
+                        FolioCompleto = f
+                    });
+                }
+            }
+
+            // Incluir mermas congeladas directas del servicio si aún no están en JSON
+            foreach (var m in SincronizacionPosService.ObtenerProductosCongeladosMerma())
+            {
+                if (foliosAgregados.Contains(m.FolioMerma)) continue;
+
+                filas.Add(new FilaMermaCatalogo
+                {
+                    FolioMerma = m.FolioMerma,
+                    Codigo = m.Codigo,
+                    NombreProducto = m.NombreProducto,
+                    Proveedor = "Sin proveedor / Tienda",
+                    Cantidad = m.Cantidad,
+                    CostoUnitario = m.CostoUnitario,
+                    ImporteTotal = m.ImporteTotal,
+                    Estado = "Congelado por merma",
+                    Motivo = m.Motivo,
+                    FechaTexto = m.Fecha.ToString("dd/MM/yyyy HH:mm")
+                });
+            }
+
+            int activasCount = filas.Count(x => x.Estado == "Congelado por merma");
+            BtnTabMermas.Content = $"Mermas ({activasCount})";
 
             string q = (TxtBuscarMermaCatalogo?.Text ?? string.Empty).Trim();
-            var filtradas = string.IsNullOrWhiteSpace(q)
-                ? todas
-                : todas.Where(m =>
-                    m.NombreProducto.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                    m.Codigo.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                    m.FolioMerma.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                    m.Motivo.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+            string estadoFiltro = (CboFiltroEstadoMermaCatalogo?.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Todos los estados";
+
+            var filtradas = filas.Where(m =>
+            {
+                bool okEstado = estadoFiltro == "Todos los estados" ||
+                                string.Equals(m.Estado, estadoFiltro, StringComparison.OrdinalIgnoreCase);
+
+                bool okTexto = string.IsNullOrWhiteSpace(q) ||
+                               m.NombreProducto.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                               m.Codigo.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                               m.FolioMerma.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                               m.Proveedor.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                               m.Motivo.Contains(q, StringComparison.OrdinalIgnoreCase);
+
+                return okEstado && okTexto;
+            }).ToList();
 
             GridMermasCatalogo.ItemsSource = filtradas;
 
-            decimal totalPiezas = todas.Sum(x => x.Cantidad);
-            decimal totalImporte = todas.Sum(x => x.ImporteTotal);
+            decimal totalPiezas = filtradas.Sum(x => x.Cantidad);
+            decimal totalImporte = filtradas.Sum(x => x.ImporteTotal);
             TxtResumenMermasCatalogo.Text =
-                $"{todas.Count} registros congelados • {totalPiezas:0.##} unidades afectadas • Importe: {totalImporte:C2}";
+                $"{activasCount} congeladas • {filas.Count} registros totales • {totalPiezas:0.##} unidades • Importe vista: {totalImporte:C2}";
+        }
+
+        private void CboFiltroEstadoMermaCatalogo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (IsLoaded) RefrescarMermasCatalogo();
         }
 
         private void TxtBuscarMermaCatalogo_TextChanged(object sender, TextChangedEventArgs e) => RefrescarMermasCatalogo();
         private void BtnRefrescarMermas_Click(object sender, RoutedEventArgs e) => RefrescarMermasCatalogo();
 
+        private void BtnVerTicketMermaCatalogo_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement { DataContext: FilaMermaCatalogo fila }) return;
+
+            var folio = fila.FolioCompleto
+                        ?? VentanaMermas.MermasHistorialStorage.BuscarPorFolio(fila.FolioMerma)
+                        ?? new VentanaMermas.FolioMerma
+                        {
+                            Folio = fila.FolioMerma,
+                            Fecha = DateTime.Now,
+                            EstadoCatalogo = fila.Estado,
+                            Items = new List<VentanaMermas.LineaMerma>
+                            {
+                                new()
+                                {
+                                    Sku = fila.Codigo,
+                                    NombreProducto = fila.NombreProducto,
+                                    Proveedor = fila.Proveedor,
+                                    Cantidad = fila.Cantidad,
+                                    CostoUnitario = fila.CostoUnitario,
+                                    Motivo = fila.Motivo
+                                }
+                            }
+                        };
+
+            TxtTicketCatalogoHeader.Text = $"Folio: {folio.Folio}  •  {folio.EstadoCatalogo.ToUpperInvariant()}";
+            TxtContenidoTicketCatalogo.Text = VentanaMermas.MermasHistorialStorage.GenerarTextoTicketUnificado(folio);
+            ModalTicketMermaCatalogo.Visibility = Visibility.Visible;
+        }
+
+        private void BtnImprimirTicketCatalogo_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new PrintDialog();
+            if (dlg.ShowDialog() == true)
+            {
+                var doc = new FlowDocument(new Paragraph(new Run(TxtContenidoTicketCatalogo.Text)))
+                {
+                    PagePadding = new Thickness(30),
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 11
+                };
+                dlg.PrintDocument(((IDocumentPaginatorSource)doc).DocumentPaginator, TxtTicketCatalogoHeader.Text);
+            }
+        }
+
+        private void BtnGuardarTicketCatalogoPdf_Click(object sender, RoutedEventArgs e)
+        {
+            VentanaMermas.MermasHistorialStorage.ExportarTicketAPdf(TxtTicketCatalogoHeader.Text, TxtContenidoTicketCatalogo.Text);
+        }
+
+        private void BtnCopiarTicketCatalogo_Click(object sender, RoutedEventArgs e)
+        {
+            Clipboard.SetText(TxtContenidoTicketCatalogo.Text);
+            MessageBox.Show("Comprobante copiado al portapapeles.", "Ticket copiado", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private void BtnCerrarTicketCatalogo_Click(object sender, RoutedEventArgs e) => ModalTicketMermaCatalogo.Visibility = Visibility.Collapsed;
+
         // =========================================================================
-        // PESTAÑA 3: CANCELADOS (TICKETS DE COMPRA CANCELADOS EN ROJO)
+        // PESTAÑA 3: CANCELADOS
         // =========================================================================
         private void RefrescarCanceladosCatalogo()
         {
@@ -894,7 +1014,7 @@ namespace MiPOS.Vistas
         private void BtnRefrescarCancelados_Click(object sender, RoutedEventArgs e) => RefrescarCanceladosCatalogo();
 
         // =========================================================================
-        // PESTAÑA 4: ENVASES Y CARTONES (ADMINISTRACIÓN DE RETORNABLES)
+        // PESTAÑA 4: ENVASES Y CARTONES
         // =========================================================================
         private void RefrescarTablaEnvases()
         {
@@ -1005,7 +1125,7 @@ namespace MiPOS.Vistas
         }
 
         // =========================================================================
-        // UTILIDADES Y ADAPTADOR DE PRODUCTO
+        // UTILIDADES Y MODELOS
         // =========================================================================
         private static bool LeerDecimal(string? texto, out decimal valor)
         {
@@ -1031,6 +1151,21 @@ namespace MiPOS.Vistas
         }
 
         private void BtnCerrar_Click(object sender, RoutedEventArgs e) => Close();
+
+        public sealed class FilaMermaCatalogo
+        {
+            public string FolioMerma { get; set; } = string.Empty;
+            public string Codigo { get; set; } = string.Empty;
+            public string NombreProducto { get; set; } = string.Empty;
+            public string Proveedor { get; set; } = string.Empty;
+            public decimal Cantidad { get; set; }
+            public decimal CostoUnitario { get; set; }
+            public decimal ImporteTotal { get; set; }
+            public string Estado { get; set; } = "Congelado por merma"; // "Congelado por merma" | "Procesado" | "Pérdida"
+            public string Motivo { get; set; } = string.Empty;
+            public string FechaTexto { get; set; } = string.Empty;
+            public VentanaMermas.FolioMerma? FolioCompleto { get; set; }
+        }
 
         public sealed class ItemCatalogoProducto : INotifyPropertyChanged
         {

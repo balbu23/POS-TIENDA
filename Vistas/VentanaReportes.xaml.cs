@@ -510,6 +510,8 @@ private void CargarInventarioDesdeBd()
         // =========================================================================
         private void BtnCancelarVenta_Click(object sender, RoutedEventArgs e)
         {
+            
+            
             if (GridVentas.SelectedItem is not VentaReporte venta)
             {
                 MessageBox.Show("Selecciona una venta de la tabla antes de presionar 'Cancelar venta seleccionada'.",

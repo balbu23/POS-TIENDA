@@ -6,12 +6,11 @@
         MinHeight="640" MinWidth="1024"
         WindowState="Maximized"
         WindowStartupLocation="CenterScreen"
-        Background="#DCE6DE"
+        Background="#F1EEE7"
         FontFamily="Segoe UI Variable Display, Segoe UI"
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <Window.Resources>
-        <!-- Animación continua de flotación para el carrito vacío -->
         <Storyboard x:Key="AnimacionCarritoFlotante" RepeatBehavior="Forever" AutoReverse="True">
             <DoubleAnimation Storyboard.TargetName="CarritoFlotanteTransform"
                              Storyboard.TargetProperty="Y"
@@ -31,17 +30,44 @@
             </DoubleAnimation>
         </Storyboard>
 
-        <!-- Estilo moderno con bordes redondos para botones de módulos inferiores -->
+        <Style x:Key="InputAzulPastelRedondo" TargetType="TextBox">
+            <Setter Property="Background" Value="#EBF4FF"/>
+            <Setter Property="Foreground" Value="#071821"/>
+            <Setter Property="BorderBrush" Value="#B8D4F5"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="10"
+                                Padding="{TemplateBinding Padding}">
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsFocused" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E1EEFF"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#2B6CB0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="BotonModuloInferior" TargetType="Button">
-            <Setter Property="Background" Value="#D5E3D7"/>
-            <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#071821"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="Height" Value="44"/>
-            <Setter Property="Padding" Value="14,0"/>
-            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -56,14 +82,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#144359"/>
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.85"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#145A4C"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#143628"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#143628"/>
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.7"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -71,11 +94,10 @@
             </Setter>
         </Style>
 
-        <!-- Estilo redondeado para botón principal de cobro -->
         <Style x:Key="BotonCobrarRedondo" TargetType="Button">
-            <Setter Property="Background" Value="#1E4D3B"/>
+            <Setter Property="Background" Value="#145A4C"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#143628"/>
+            <Setter Property="BorderBrush" Value="#071821"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontSize" Value="15.5"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -94,12 +116,17 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#144359"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#196F5E"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#196F5E"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#143628"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#143628"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#071821"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#071821"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background" Value="#94A3B8"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#64748B"/>
+                                <Setter Property="Opacity" Value="0.75"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -107,11 +134,10 @@
             </Setter>
         </Style>
 
-        <!-- Estilo redondeado para botones secundarios -->
         <Style x:Key="BotonSecundarioRedondo" TargetType="Button">
-            <Setter Property="Background" Value="#D5E3D7"/>
-            <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#071821"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -130,13 +156,13 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#144359"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#145A4C"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#145A4C"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#143628"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#143628"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#071821"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#071821"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -155,8 +181,8 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Barra superior limpia: Marca, cajero, turno, fecha/hora y cerrar sesión -->
-        <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="20,12">
+        <!-- Barra superior -->
+        <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="14" Padding="20,12">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -164,19 +190,19 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="MiPOS" FontSize="24" FontWeight="ExtraBold" Foreground="#143628" VerticalAlignment="Center" Margin="0,0,20,0"/>
-                    <TextBlock x:Name="TxtCajero" FontSize="13.5" FontWeight="SemiBold" Foreground="#244738" VerticalAlignment="Center" Margin="0,0,18,0"/>
-                    <TextBlock Text="•" FontSize="14" Foreground="#8AA895" VerticalAlignment="Center" Margin="0,0,18,0"/>
-                    <TextBlock x:Name="TxtCorteEstado" FontSize="13.5" FontWeight="Bold" Foreground="#1D5B79" VerticalAlignment="Center"/>
+                    <TextBlock Text="MiPOS" FontSize="24" FontWeight="ExtraBold" Foreground="#071821" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                    <TextBlock x:Name="TxtCajero" FontSize="13.5" FontWeight="SemiBold" Foreground="#145A4C" VerticalAlignment="Center" Margin="0,0,18,0"/>
+                    <TextBlock Text="•" FontSize="14" Foreground="#1E9B83" VerticalAlignment="Center" Margin="0,0,18,0"/>
+                    <TextBlock x:Name="TxtCorteEstado" FontSize="13.5" FontWeight="Bold" Foreground="#145A4C" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="TxtFechaHora" Text="Miércoles, 02 Dic 2026  •  22:10"
-                               FontSize="13.5" FontWeight="SemiBold" Foreground="#143628"
+                               FontSize="13.5" FontWeight="SemiBold" Foreground="#071821"
                                VerticalAlignment="Center" Margin="0,0,18,0"/>
 
                     <Button Height="34" Padding="14,0" FontSize="12.5" FontWeight="SemiBold" Cursor="Hand"
-                            Background="#E1EEF5" Foreground="#164A63" BorderBrush="#9CC2D6" BorderThickness="1"
+                            Background="#FFFFFF" Foreground="#145A4C" BorderBrush="#A9E5D1" BorderThickness="1"
                             Click="BtnCerrarSesion_Click">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
@@ -188,17 +214,17 @@
                                         Padding="{TemplateBinding Padding}">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Canvas Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
-                                            <Path Data="M 8,2 L 3,2 L 3,12 L 8,12" Stroke="#164A63" StrokeThickness="1.6" StrokeLineJoin="Round" Fill="Transparent"/>
-                                            <Line X1="6" Y1="7" X2="13" Y2="7" Stroke="#164A63" StrokeThickness="1.6"/>
-                                            <Polyline Points="10.5,4.5 13,7 10.5,9.5" Stroke="#164A63" StrokeThickness="1.6" StrokeLineJoin="Round" Fill="Transparent"/>
+                                            <Path Data="M 8,2 L 3,2 L 3,12 L 8,12" Stroke="#145A4C" StrokeThickness="1.6" StrokeLineJoin="Round" Fill="Transparent"/>
+                                            <Line X1="6" Y1="7" X2="13" Y2="7" Stroke="#145A4C" StrokeThickness="1.6"/>
+                                            <Polyline Points="10.5,4.5 13,7 10.5,9.5" Stroke="#145A4C" StrokeThickness="1.6" StrokeLineJoin="Round" Fill="Transparent"/>
                                         </Canvas>
                                         <TextBlock Text="Cerrar sesión" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
-                                        <Setter TargetName="Bd" Property="BorderBrush" Value="#144359"/>
+                                        <Setter TargetName="Bd" Property="Background" Value="#145A4C"/>
+                                        <Setter TargetName="Bd" Property="BorderBrush" Value="#145A4C"/>
                                         <Setter Property="Foreground" Value="#FFFFFF"/>
                                     </Trigger>
                                 </ControlTemplate.Triggers>
@@ -209,15 +235,15 @@
             </Grid>
         </Border>
 
-        <!-- Cuerpo principal adaptable: Escaneo + Carrito a la izquierda, Totales y Cobro a la derecha -->
+        <!-- Cuerpo principal -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="14"/>
-                <ColumnDefinition Width="355"/>
+                <ColumnDefinition Width="360"/>
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="16">
+            <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="14" Padding="16">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -235,36 +261,36 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock Grid.Column="0" Text="Cant / Peso:" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13.5" Foreground="#143628"/>
+                        <TextBlock Grid.Column="0" Text="Cant / Peso:" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13.5" Foreground="#071821"/>
                         <TextBox x:Name="TxtCantidad" Grid.Column="2" Height="38" Padding="8,4" FontSize="14" Text="1" Visibility="Collapsed"/>
                         <TextBox x:Name="TxtCodigo" Grid.Column="2" Visibility="Collapsed"/>
 
                         <Grid Grid.Column="2">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="90"/>
+                                <ColumnDefinition Width="85"/>
                                 <ColumnDefinition Width="10"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <TextBox x:Name="TxtCantidadInput" Grid.Column="0" Height="38" Padding="8,6" FontSize="14" FontWeight="SemiBold" Text="1"
-                                     Background="#E4ECE5" Foreground="#143628" BorderBrush="#AEC6B2" BorderThickness="1"/>
+                            <TextBox x:Name="TxtCantidadInput" Grid.Column="0" Height="40" Padding="10,4" FontSize="14" FontWeight="Bold" Text="1"
+                                     Style="{StaticResource InputAzulPastelRedondo}"/>
 
                             <Grid Grid.Column="2">
-                                <TextBox x:Name="TxtCodigoEscaneo" Height="38" Padding="12,6" FontSize="14"
-                                         Background="#E4ECE5" Foreground="#143628" BorderBrush="#1D5B79" BorderThickness="1.5"
+                                <TextBox x:Name="TxtCodigoEscaneo" Height="40" Padding="14,4" FontSize="14"
+                                         Style="{StaticResource InputAzulPastelRedondo}"
                                          KeyDown="TxtCodigoEscaneo_KeyDown" TextChanged="TxtCodigoEscaneo_TextChanged"/>
                                 <TextBlock x:Name="TxtPlaceholderEscaneo"
                                            Text="Escanear código o escribir nombre / SKU..."
-                                           Foreground="#4B6659"
+                                           Foreground="#4A6B82"
                                            FontSize="13.5"
                                            IsHitTestVisible="False"
                                            VerticalAlignment="Center"
-                                           Margin="14,0,0,0"/>
+                                           Margin="16,0,0,0"/>
                             </Grid>
                         </Grid>
 
-                        <Button Grid.Column="4" Content="Buscar (F2)" Height="38" Padding="18,0" FontWeight="Bold" FontSize="13" Cursor="Hand"
-                                Background="#1D5B79" Foreground="#FFFFFF" BorderThickness="0" Click="BtnBuscar_Click">
+                        <Button Grid.Column="4" Content="Buscar (F2)" Height="40" Padding="18,0" FontWeight="Bold" FontSize="13" Cursor="Hand"
+                                Background="#1D6396" Foreground="#FFFFFF" BorderThickness="0" Click="BtnBuscar_Click">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
                                     <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
@@ -272,7 +298,7 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#1E4D3B"/>
+                                            <Setter TargetName="Bd" Property="Background" Value="#154B73"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -280,48 +306,230 @@
                         </Button>
                     </Grid>
 
-                    <!-- Carrito + Carrito flotante animado cuando está vacío -->
+                    <!-- Lista de tarjetas de productos + Overlay carrito vacío -->
                     <Grid Grid.Row="2">
-                        <DataGrid x:Name="GridCarrito"
-                                  AutoGenerateColumns="False"
-                                  IsReadOnly="True"
-                                  SelectionMode="Single"
-                                  RowHeight="38"
-                                  FontSize="13.5"
-                                  Background="#E7EFE8"
-                                  BorderBrush="#B7CCB9"
-                                  BorderThickness="1"
-                                  GridLinesVisibility="Horizontal"
-                                  HorizontalGridLinesBrush="#C8D8CA">
-                            <DataGrid.ColumnHeaderStyle>
-                                <Style TargetType="DataGridColumnHeader">
-                                    <Setter Property="Background" Value="#C9DBD0"/>
-                                    <Setter Property="Foreground" Value="#143628"/>
-                                    <Setter Property="FontWeight" Value="Bold"/>
-                                    <Setter Property="FontSize" Value="13"/>
-                                    <Setter Property="Padding" Value="10,8"/>
-                                    <Setter Property="BorderBrush" Value="#A7C0AC"/>
-                                    <Setter Property="BorderThickness" Value="0,0,1,1"/>
-                                </Style>
-                            </DataGrid.ColumnHeaderStyle>
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Código" Binding="{Binding CodigoBarras}" Width="130"/>
-                                <DataGridTextColumn Header="Descripción" Binding="{Binding Nombre}" Width="*"/>
-                                <DataGridTextColumn Header="Cant." Binding="{Binding Cantidad}" Width="80"/>
-                                <DataGridTextColumn Header="Unidad" Binding="{Binding UnidadMedida}" Width="75"/>
-                                <DataGridTextColumn Header="P. Unit." Binding="{Binding PrecioUnitario, StringFormat=C2}" Width="105"/>
-                                <DataGridTextColumn Header="Subtotal" Binding="{Binding Subtotal, StringFormat=C2}" Width="115"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
 
+                            <!-- Subtítulo contador de líneas -->
+                            <TextBlock x:Name="TxtEncabezadoProductosVenta"
+                                       Grid.Row="0"
+                                       Text="Productos en la venta (0 artículos)"
+                                       FontSize="13.5"
+                                       FontWeight="Bold"
+                                       Foreground="#071821"
+                                       Margin="2,0,0,10"/>
+
+                            <!-- Barra de encabezados redondeada en verde menta -->
+                            <Border Grid.Row="1" Background="#A9E5D1" CornerRadius="10" Padding="16,9" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="52"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="105"/>
+                                        <ColumnDefinition Width="75"/>
+                                        <ColumnDefinition Width="95"/>
+                                        <ColumnDefinition Width="105"/>
+                                        <ColumnDefinition Width="38"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Código" FontWeight="Bold" FontSize="13" Foreground="#071821"/>
+                                    <TextBlock Grid.Column="1" Text="Descripción" FontWeight="Bold" FontSize="13" Foreground="#071821" Margin="8,0,0,0"/>
+                                    <TextBlock Grid.Column="2" Text="Cant." FontWeight="Bold" FontSize="13" Foreground="#071821" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="3" Text="Unidad" FontWeight="Bold" FontSize="13" Foreground="#071821" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="4" Text="P. Unit." FontWeight="Bold" FontSize="13" Foreground="#071821" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="5" Text="Subtotal" FontWeight="Bold" FontSize="13" Foreground="#071821" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- ListBox con tarjetas redondeadas por cada producto -->
+                            <ListBox x:Name="GridCarrito"
+                                     Grid.Row="2"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     SelectionMode="Single"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Margin" Value="0,0,0,8"/>
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="CardBorder"
+                                                            Background="#FFFFFF"
+                                                            BorderBrush="#E2E8F0"
+                                                            BorderThickness="1.2"
+                                                            CornerRadius="12"
+                                                            Padding="14,10">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="CardBorder" Property="Background" Value="#F8FAFC"/>
+                                                            <Setter TargetName="CardBorder" Property="BorderBrush" Value="#A9E5D1"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="CardBorder" Property="Background" Value="#F0FDF9"/>
+                                                            <Setter TargetName="CardBorder" Property="BorderBrush" Value="#145A4C"/>
+                                                            <Setter TargetName="CardBorder" Property="BorderThickness" Value="1.6"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="52"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="105"/>
+                                                <ColumnDefinition Width="75"/>
+                                                <ColumnDefinition Width="95"/>
+                                                <ColumnDefinition Width="105"/>
+                                                <ColumnDefinition Width="38"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <!-- Miniatura / Ícono estilizado del artículo -->
+                                            <Border Grid.Column="0" Width="44" Height="44" CornerRadius="9"
+                                                    Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1"
+                                                    HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                <Canvas Width="24" Height="24">
+                                                    <Polygon Points="3,7 12,3 21,7 21,17 12,21 3,17"
+                                                             Fill="#EBF4FF" Stroke="#1D6396" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                                                    <Polyline Points="3,7 12,11 21,7"
+                                                              Stroke="#1D6396" StrokeThickness="1.4" Fill="Transparent"/>
+                                                    <Line X1="12" Y1="11" X2="12" Y2="21" Stroke="#1D6396" StrokeThickness="1.4"/>
+                                                </Canvas>
+                                            </Border>
+
+                                            <!-- Código arriba, Descripción en negrita y Badge de Promoción Activa -->
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,10,0">
+                                                <TextBlock Text="{Binding CodigoBarras}"
+                                                           FontSize="11.5"
+                                                           Foreground="#64748B"
+                                                           Margin="0,0,0,2"/>
+                                                <TextBlock Text="{Binding Nombre}"
+                                                           FontSize="14"
+                                                           FontWeight="Bold"
+                                                           Foreground="#071821"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <Border Visibility="{Binding VisibilidadPromocion}"
+                                                        Background="#D6F2E1"
+                                                        BorderBrush="#8ED4AC"
+                                                        BorderThickness="1"
+                                                        CornerRadius="6"
+                                                        Padding="7,2"
+                                                        Margin="0,4,0,0"
+                                                        HorizontalAlignment="Left">
+                                                    <TextBlock Text="{Binding EtiquetaPromocion}"
+                                                               FontSize="11"
+                                                               FontWeight="Bold"
+                                                               Foreground="#166D3B"/>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <!-- Cantidad destacada + cápsula -->
+                                            <StackPanel Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,3">
+                                                    <TextBlock Text="{Binding Cantidad, StringFormat={}{0:0.###}}"
+                                                               FontSize="13.5" FontWeight="Bold" Foreground="#071821"/>
+                                                    <TextBlock Text=" " FontSize="13"/>
+                                                    <TextBlock Text="{Binding UnidadMedida}"
+                                                               FontSize="12.5" FontWeight="SemiBold" Foreground="#334155"/>
+                                                </StackPanel>
+                                                <Border Background="#F1F5F9" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="7" Padding="8,2">
+                                                    <TextBlock Text="{Binding Cantidad, StringFormat=Cantidad: {0:0.###}}"
+                                                               FontSize="11" Foreground="#475569" HorizontalAlignment="Center"/>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <!-- Unidad -->
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding UnidadMedida}"
+                                                       FontSize="13"
+                                                       FontWeight="Medium"
+                                                       Foreground="#334155"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"/>
+
+                                            <!-- Precio Unitario (Original tachado + Promocional) -->
+                                            <StackPanel Grid.Column="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock Visibility="{Binding VisibilidadPromocion}"
+                                                           Text="{Binding PrecioOriginal, StringFormat=C2}"
+                                                           FontSize="11.5"
+                                                           Foreground="#94A3B8"
+                                                           TextDecorations="Strikethrough"
+                                                           HorizontalAlignment="Right"/>
+                                                <TextBlock Text="{Binding PrecioUnitario, StringFormat=C2}"
+                                                           FontSize="13.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#071821"
+                                                           HorizontalAlignment="Right"/>
+                                            </StackPanel>
+
+                                            <!-- Subtotal en verde bosque -->
+                                            <TextBlock Grid.Column="5"
+                                                       Text="{Binding Subtotal, StringFormat=C2}"
+                                                       FontSize="15"
+                                                       FontWeight="ExtraBold"
+                                                       Foreground="#145A4C"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,8,0"/>
+
+                                            <!-- Botón de eliminar línea -->
+                                            <Button Grid.Column="6"
+                                                    Width="30" Height="30"
+                                                    ToolTip="Quitar producto de la venta"
+                                                    Cursor="Hand"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Click="BtnQuitarFila_Click">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="TrashBd" Background="{TemplateBinding Background}" CornerRadius="7">
+                                                            <Canvas Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                <Line X1="3" Y1="4" X2="13" Y2="4" Stroke="#DC2626" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                                <Path Data="M 6,4 L 6,2.5 L 10,2.5 L 10,4" Stroke="#DC2626" StrokeThickness="1.4" Fill="Transparent"/>
+                                                                <Path Data="M 4.5,4 L 5.2,13.5 L 10.8,13.5 L 11.5,4" Stroke="#DC2626" StrokeThickness="1.5" StrokeLineJoin="Round" Fill="Transparent"/>
+                                                                <Line X1="7" Y1="6.5" X2="7" Y2="11" Stroke="#DC2626" StrokeThickness="1.3"/>
+                                                                <Line X1="9" Y1="6.5" X2="9" Y2="11" Stroke="#DC2626" StrokeThickness="1.3"/>
+                                                            </Canvas>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="TrashBd" Property="Background" Value="#FEE2E2"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+
+                        <!-- Overlay animado cuando el carrito está vacío -->
                         <Border x:Name="OverlayCarritoVacio"
-                                Background="#E7EFE8"
+                                Background="#FFFFFF"
                                 CornerRadius="12"
                                 IsHitTestVisible="False"
                                 Visibility="Visible">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Border Width="104" Height="104" CornerRadius="52"
-                                        Background="#D5E3D7" BorderBrush="#1D5B79" BorderThickness="2"
+                                        Background="#A9E5D1" BorderBrush="#1E9B83" BorderThickness="2"
                                         Margin="0,0,0,14">
                                     <Border.RenderTransform>
                                         <TransformGroup>
@@ -332,20 +540,20 @@
 
                                     <Canvas Width="60" Height="60" HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Polyline Points="6,15 15,15 21,38 48,38 53,21 17,21"
-                                                  Stroke="#143628" StrokeThickness="3.4"
+                                                  Stroke="#071821" StrokeThickness="3.4"
                                                   StrokeLineJoin="Round" Fill="Transparent"/>
-                                        <Line X1="25" Y1="26" X2="45" Y2="26" Stroke="#1E4D3B" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                        <Line X1="27" Y1="32" X2="43" Y2="32" Stroke="#1D5B79" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                        <Ellipse Canvas.Left="22" Canvas.Top="42" Width="7.5" Height="7.5" Fill="#1D5B79"/>
-                                        <Ellipse Canvas.Left="42" Canvas.Top="42" Width="7.5" Height="7.5" Fill="#1D5B79"/>
+                                        <Line X1="25" Y1="26" X2="45" Y2="26" Stroke="#145A4C" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        <Line X1="27" Y1="32" X2="43" Y2="32" Stroke="#145A4C" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        <Ellipse Canvas.Left="22" Canvas.Top="42" Width="7.5" Height="7.5" Fill="#145A4C"/>
+                                        <Ellipse Canvas.Left="42" Canvas.Top="42" Width="7.5" Height="7.5" Fill="#145A4C"/>
                                     </Canvas>
                                 </Border>
 
                                 <TextBlock Text="Tu carrito está listo para la venta"
-                                           FontSize="17.5" FontWeight="Bold" Foreground="#143628"
+                                           FontSize="17.5" FontWeight="Bold" Foreground="#071821"
                                            HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="Escanea un código o presiona F2 para agregar productos"
-                                           FontSize="13.5" Foreground="#4B6659"
+                                           FontSize="13.5" Foreground="#145A4C"
                                            HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -353,8 +561,8 @@
                 </Grid>
             </Border>
 
-            <!-- Panel derecho: Resumen arriba, y TOTAL justo arriba de COBRAR VENTA abajo -->
-            <Border Grid.Column="2" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="20">
+            <!-- Panel derecho: Resumen, Tickets del día y Cobro -->
+            <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="14" Padding="20">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -363,36 +571,99 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel Grid.Row="0">
-                        <TextBlock Text="Resumen de venta" FontSize="19" FontWeight="Bold" Foreground="#143628" Margin="0,0,0,18"/>
+                        <TextBlock Text="Resumen de venta" FontSize="19" FontWeight="Bold" Foreground="#071821" Margin="0,0,0,14"/>
 
-                        <DockPanel Margin="0,0,0,12">
-                            <TextBlock Text="Artículos:" Foreground="#3B5448" FontSize="14.5" FontWeight="Medium" DockPanel.Dock="Left"/>
-                            <TextBlock x:Name="TxtArticulos" Text="0" FontSize="14.5" FontWeight="Bold" Foreground="#143628" DockPanel.Dock="Right" TextAlignment="Right"/>
+                        <DockPanel Margin="0,0,0,10">
+                            <TextBlock Text="Artículos:" Foreground="#145A4C" FontSize="14.5" FontWeight="Medium" DockPanel.Dock="Left"/>
+                            <TextBlock x:Name="TxtArticulos" Text="0" FontSize="14.5" FontWeight="Bold" Foreground="#071821" DockPanel.Dock="Right" TextAlignment="Right"/>
                         </DockPanel>
 
-                        <DockPanel>
-                            <TextBlock Text="Subtotal:" Foreground="#3B5448" FontSize="14.5" FontWeight="Medium" DockPanel.Dock="Left"/>
-                            <TextBlock x:Name="TxtSubtotal" Text="$0.00" FontSize="14.5" FontWeight="Bold" Foreground="#143628" DockPanel.Dock="Right" TextAlignment="Right"/>
+                        <DockPanel Margin="0,0,0,10">
+                            <TextBlock Text="Subtotal:" Foreground="#145A4C" FontSize="14.5" FontWeight="Medium" DockPanel.Dock="Left"/>
+                            <TextBlock x:Name="TxtSubtotal" Text="$0.00" FontSize="14.5" FontWeight="Bold" Foreground="#071821" DockPanel.Dock="Right" TextAlignment="Right"/>
                         </DockPanel>
+
+                        <!-- Fila destacada de ahorro por promociones vigentes -->
+                        <Border x:Name="PanelAhorroPromociones"
+                                Visibility="Collapsed"
+                                Background="#D6F2E1"
+                                BorderBrush="#8ED4AC"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="10,6"
+                                Margin="0,0,0,12">
+                            <DockPanel>
+                                <TextBlock Text="Ahorro por promociones:" Foreground="#166D3B" FontSize="13" FontWeight="Bold" DockPanel.Dock="Left"/>
+                                <TextBlock x:Name="TxtAhorroPromociones" Text="-$0.00" FontSize="13.5" FontWeight="ExtraBold" Foreground="#166D3B" DockPanel.Dock="Right" TextAlignment="Right"/>
+                            </DockPanel>
+                        </Border>
                     </StackPanel>
 
-                    <!-- Bloque inferior: TOTAL justo arriba de COBRAR VENTA -->
+                    <!-- Tickets realizados en el turno / día -->
+                    <Border Grid.Row="1" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,2,0,14">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <TextBlock Text="Tickets del día (Venta)" FontSize="12.5" FontWeight="Bold" Foreground="#071821" DockPanel.Dock="Left"/>
+                                <TextBlock x:Name="TxtContadorTicketsDia" Text="0" FontSize="12" FontWeight="Bold" Foreground="#145A4C" DockPanel.Dock="Right" TextAlignment="Right"/>
+                            </DockPanel>
+
+                            <ListBox x:Name="ListaTicketsDia"
+                                     Grid.Row="1"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     SelectionChanged="ListaTicketsDia_SelectionChanged"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Padding" Value="4,5"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="BorderBrush" Value="#E2E8F0"/>
+                                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel LastChildFill="False">
+                                            <TextBlock Text="{Binding FolioYTotal}" FontSize="12.5" FontWeight="SemiBold" Foreground="#1E293B" DockPanel.Dock="Left"/>
+                                            <TextBlock Text="{Binding Hora}" FontSize="12" Foreground="#64748B" DockPanel.Dock="Right"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <TextBlock x:Name="TxtSinTicketsDia"
+                                       Grid.Row="1"
+                                       Text="Sin ventas registradas en este turno"
+                                       FontSize="12"
+                                       Foreground="#94A3B8"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Bloque inferior: TOTAL y Botones de acción -->
                     <StackPanel Grid.Row="2">
-                        <Border Background="#DCEBF3" BorderBrush="#9CC2D6" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,0,0,14">
+                        <Border Background="#A9E5D1" BorderBrush="#1E9B83" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,0,0,14">
                             <DockPanel LastChildFill="False">
-                                <TextBlock Text="TOTAL" FontSize="13.5" FontWeight="ExtraBold" Foreground="#164A63" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                                <TextBlock x:Name="TxtTotal" Text="$0.00" FontSize="34" FontWeight="ExtraBold" Foreground="#143628" DockPanel.Dock="Right" TextAlignment="Right"/>
+                                <TextBlock Text="TOTAL" FontSize="13.5" FontWeight="ExtraBold" Foreground="#145A4C" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                                <TextBlock x:Name="TxtTotal" Text="$0.00" FontSize="34" FontWeight="ExtraBold" Foreground="#071821" DockPanel.Dock="Right" TextAlignment="Right"/>
                             </DockPanel>
                         </Border>
 
-                        <Button Style="{StaticResource BotonCobrarRedondo}" Margin="0,0,0,10" Click="BtnCobrar_Click">
+                        <Button x:Name="BtnCobrar" Style="{StaticResource BotonCobrarRedondo}" Margin="0,0,0,10" Click="BtnCobrar_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Canvas Width="20" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                                     <Rectangle Canvas.Left="1" Canvas.Top="2" Width="18" Height="12" RadiusX="2.5" RadiusY="2.5"
                                                Stroke="#FFFFFF" StrokeThickness="1.8" Fill="Transparent"/>
-                                    <Ellipse Canvas.Left="7.5" Canvas.Top="5.5" Width="5" Height="5" Fill="#7CC4E8"/>
+                                    <Ellipse Canvas.Left="7.5" Canvas.Top="5.5" Width="5" Height="5" Fill="#A9E5D1"/>
                                 </Canvas>
-                                <TextBlock Text="COBRAR VENTA (F1)" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtBotonCobrar" Text="COBRAR VENTA (F1)" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
 
@@ -402,127 +673,128 @@
                                 <ColumnDefinition Width="10"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Content="Quitar (Supr)" Style="{StaticResource BotonSecundarioRedondo}" Click="BtnQuitar_Click"/>
-                            <Button Grid.Column="2" Content="Cancelar (Esc)" Style="{StaticResource BotonSecundarioRedondo}"
-                                    Background="#E1EEF5" Foreground="#164A63" BorderBrush="#7CA8C2" Click="BtnCancelarVenta_Click"/>
+                            <Button x:Name="BtnQuitar" Grid.Column="0" Content="Quitar (Supr)" Style="{StaticResource BotonSecundarioRedondo}" Click="BtnQuitar_Click"/>
+                            <Button x:Name="BtnCancelarVenta" Grid.Column="2" Content="Cancelar (Esc)" Style="{StaticResource BotonSecundarioRedondo}"
+                                    Background="#FFFFFF" Foreground="#145A4C" BorderBrush="#A9E5D1" Click="BtnCancelarVenta_Click"/>
                         </Grid>
                     </StackPanel>
                 </Grid>
             </Border>
         </Grid>
 
-        <!-- Zona inferior amplia: Solo botones de módulos con ícono de referencia (sin texto inferior) -->
-        <Border Grid.Row="4" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="14,12">
+        <!-- Zona inferior: Botones de módulos en tonos pastel -->
+        <Border Grid.Row="4" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="14" Padding="10,10">
             <UniformGrid Rows="1" Columns="9">
-                <!-- Pausar (F4) -->
-                <Button Style="{StaticResource BotonModuloInferior}" Click="BtnPausar_Click">
+                <Button Style="{StaticResource BotonModuloInferior}" Background="#EBF4FF" BorderBrush="#BFDBFE" Click="BtnPausar_Click">
                     <StackPanel Orientation="Horizontal">
-                        <Canvas Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
-                            <Rectangle Canvas.Left="2" Canvas.Top="2" Width="3" Height="10" RadiusX="1" Fill="#143628"/>
-                            <Rectangle Canvas.Left="9" Canvas.Top="2" Width="3" Height="10" RadiusX="1" Fill="#143628"/>
+                        <Canvas Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                            <Rectangle Canvas.Left="2" Canvas.Top="1.5" Width="2.8" Height="10" RadiusX="1" Fill="#1E40AF"/>
+                            <Rectangle Canvas.Left="8" Canvas.Top="1.5" Width="2.8" Height="10" RadiusX="1" Fill="#1E40AF"/>
                         </Canvas>
-                        <TextBlock Text="Pausar (F4)" VerticalAlignment="Center"/>
+                        <TextBlock Text="Pausar (F4)" Foreground="#1E3A8A" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <!-- Reanudar (F5) -->
-                <Button x:Name="BtnReanudar" Style="{StaticResource BotonModuloInferior}" Click="BtnReanudar_Click">
+                <Button x:Name="BtnReanudar" Style="{StaticResource BotonModuloInferior}" Background="#E6F7F0" BorderBrush="#A7F3D0" Click="BtnReanudar_Click">
                     <StackPanel Orientation="Horizontal">
-                        <Canvas Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
-                            <Polygon Points="3,2 12,7 3,12" Fill="#1D5B79"/>
+                        <Canvas Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                            <Polygon Points="2.5,1.5 11,6.5 2.5,11.5" Fill="#047857"/>
                         </Canvas>
-                        <TextBlock Text="Reanudar (F5)" VerticalAlignment="Center"/>
+                        <TextBlock Text="Reanudar (F5)" Foreground="#065F46" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <!-- Cuentas / Envases -->
-                <Button Style="{StaticResource BotonModuloInferior}" Click="BtnCuentasEnvases_Click">
+                <Button Style="{StaticResource BotonModuloInferior}" Background="#E0F2FE" BorderBrush="#7DD3FC" Click="BtnDevolucionCambio_Click">
                     <StackPanel Orientation="Horizontal">
-                        <Canvas Width="15" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
-                            <Ellipse Canvas.Left="4.5" Canvas.Top="1.5" Width="5" Height="5" Stroke="#143628" StrokeThickness="1.5"/>
-                            <Path Data="M 2,12.5 C 2,9.5 12,9.5 12,12.5" Stroke="#143628" StrokeThickness="1.5" Fill="Transparent"/>
+                        <Canvas Width="14" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                            <Polyline Points="11,3 3,3 6,1" Stroke="#0369A1" StrokeThickness="1.5" StrokeLineJoin="Round" Fill="Transparent"/>
+                            <Polyline Points="3,10 11,10 8,12" Stroke="#0369A1" StrokeThickness="1.5" StrokeLineJoin="Round" Fill="Transparent"/>
                         </Canvas>
-                        <TextBlock Text="Cuentas / Envases" VerticalAlignment="Center"/>
+                        <TextBlock Text="Cambio / Dev. (F7)" Foreground="#075985" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <!-- Herramientas -->
-                <Button Style="{StaticResource BotonModuloInferior}" Click="BtnHerramientas_Click">
+                <Button Style="{StaticResource BotonModuloInferior}" Background="#E8F8F8" BorderBrush="#A5F3FC" Click="BtnCuentasEnvases_Click">
                     <StackPanel Orientation="Horizontal">
-                        <Canvas Width="15" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
-                            <Ellipse Canvas.Left="3" Canvas.Top="3" Width="8" Height="8" Stroke="#143628" StrokeThickness="1.8" Fill="Transparent"/>
-                            <Ellipse Canvas.Left="5.5" Canvas.Top="5.5" Width="3" Height="3" Fill="#1D5B79"/>
+                        <Canvas Width="14" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                            <Ellipse Canvas.Left="4" Canvas.Top="1" Width="4.8" Height="4.8" Stroke="#0E7490" StrokeThickness="1.5"/>
+                            <Path Data="M 1.5,12 C 1.5,9 11.5,9 11.5,12" Stroke="#0E7490" StrokeThickness="1.5" Fill="Transparent"/>
                         </Canvas>
-                        <TextBlock Text="Herramientas" VerticalAlignment="Center"/>
+                        <TextBlock Text="Cuentas / Envases" Foreground="#155E75" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <!-- Mermas -->
-                <Button Style="{StaticResource BotonModuloInferior}" Click="BtnMermas_Click">
+                <Button Style="{StaticResource BotonModuloInferior}" Background="#FEF7E0" BorderBrush="#FDE68A" Click="BtnHerramientas_Click">
                     <StackPanel Orientation="Horizontal">
-                        <Canvas Width="15" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
-                            <Polygon Points="7.5,2 13.5,12 1.5,12" Stroke="#164A63" StrokeThickness="1.6" StrokeLineJoin="Round" Fill="Transparent"/>
-                            <Line X1="7.5" Y1="5.5" X2="7.5" Y2="9" Stroke="#164A63" StrokeThickness="1.6"/>
-                            <Ellipse Canvas.Left="6.6" Canvas.Top="10" Width="1.8" Height="1.8" Fill="#164A63"/>
+                        <Canvas Width="14" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                            <Ellipse Canvas.Left="2.5" Canvas.Top="2.5" Width="8" Height="8" Stroke="#B45309" StrokeThickness="1.7" Fill="Transparent"/>
+                            <Ellipse Canvas.Left="5" Canvas.Top="5" Width="3" Height="3" Fill="#B45309"/>
                         </Canvas>
-                        <TextBlock Text="Mermas" VerticalAlignment="Center"/>
+                        <TextBlock Text="Herramientas" Foreground="#92400E" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <!-- Reportes -->
-                <Button Style="{StaticResource BotonModuloInferior}" Click="BtnReportes_Click">
+                <Button Style="{StaticResource BotonModuloInferior}" Background="#FDECEC" BorderBrush="#FECACA" Click="BtnMermas_Click">
                     <StackPanel Orientation="Horizontal">
-                        <Canvas Width="15" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
-                            <Rectangle Canvas.Left="2" Canvas.Top="7" Width="2.5" Height="5" Fill="#143628"/>
-                            <Rectangle Canvas.Left="6.2" Canvas.Top="4" Width="2.5" Height="8" Fill="#2E7D5B"/>
-                            <Rectangle Canvas.Left="10.4" Canvas.Top="2" Width="2.5" Height="10" Fill="#1D5B79"/>
+                        <Canvas Width="14" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                            <Polygon Points="7,1.5 13,11.5 1,11.5" Stroke="#B91C1C" StrokeThickness="1.5" StrokeLineJoin="Round" Fill="Transparent"/>
+                            <Line X1="7" Y1="5" X2="7" Y2="8.5" Stroke="#B91C1C" StrokeThickness="1.5"/>
+                            <Ellipse Canvas.Left="6.1" Canvas.Top="9.5" Width="1.8" Height="1.8" Fill="#B91C1C"/>
                         </Canvas>
-                        <TextBlock Text="Reportes" VerticalAlignment="Center"/>
+                        <TextBlock Text="Mermas" Foreground="#991B1B" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <!-- Recepción -->
-                <Button Style="{StaticResource BotonModuloInferior}" Click="BtnRecepcion_Click">
+                <Button Style="{StaticResource BotonModuloInferior}" Background="#F3EEFF" BorderBrush="#DDD6FE" Click="BtnReportes_Click">
                     <StackPanel Orientation="Horizontal">
-                        <Canvas Width="15" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
-                            <Rectangle Canvas.Left="2" Canvas.Top="3" Width="11" Height="9" RadiusX="1.5" Stroke="#143628" StrokeThickness="1.6" Fill="Transparent"/>
-                            <Line X1="2" Y1="6" X2="13" Y2="6" Stroke="#143628" StrokeThickness="1.5"/>
+                        <Canvas Width="14" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                            <Rectangle Canvas.Left="1.5" Canvas.Top="6.5" Width="2.4" Height="5" Fill="#6D28D9"/>
+                            <Rectangle Canvas.Left="5.8" Canvas.Top="3.5" Width="2.4" Height="8" Fill="#6D28D9"/>
+                            <Rectangle Canvas.Left="10" Canvas.Top="1.5" Width="2.4" Height="10" Fill="#6D28D9"/>
                         </Canvas>
-                        <TextBlock Text="Recepción" VerticalAlignment="Center"/>
+                        <TextBlock Text="Reportes" Foreground="#5B21B6" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <!-- Catálogo -->
-                <Button Style="{StaticResource BotonModuloInferior}" Click="BtnCatalogo_Click">
+                <Button Style="{StaticResource BotonModuloInferior}" Background="#EAF4FC" BorderBrush="#BAE6FD" Click="BtnRecepcion_Click">
                     <StackPanel Orientation="Horizontal">
-                        <Canvas Width="15" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
-                            <Rectangle Canvas.Left="2" Canvas.Top="2" Width="4.5" Height="4.5" RadiusX="1" Fill="#143628"/>
-                            <Rectangle Canvas.Left="8.5" Canvas.Top="2" Width="4.5" Height="4.5" RadiusX="1" Fill="#2E7D5B"/>
-                            <Rectangle Canvas.Left="2" Canvas.Top="8.5" Width="4.5" Height="4.5" RadiusX="1" Fill="#2E7D5B"/>
-                            <Rectangle Canvas.Left="8.5" Canvas.Top="8.5" Width="4.5" Height="4.5" RadiusX="1" Fill="#1D5B79"/>
+                        <Canvas Width="14" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                            <Rectangle Canvas.Left="1.5" Canvas.Top="2.5" Width="11" Height="9" RadiusX="1.5" Stroke="#0369A1" StrokeThickness="1.5" Fill="Transparent"/>
+                            <Line X1="1.5" Y1="5.5" X2="12.5" Y2="5.5" Stroke="#0369A1" StrokeThickness="1.5"/>
                         </Canvas>
-                        <TextBlock Text="Catálogo" VerticalAlignment="Center"/>
+                        <TextBlock Text="Recepción" Foreground="#075985" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <!-- Corte Caja (F8) -->
-                <Button Height="44" Padding="14,0" Margin="0" FontWeight="Bold" FontSize="13" Cursor="Hand"
-                        Background="#143628" Foreground="#FFFFFF" Click="BtnCorte_Click">
+                <Button Style="{StaticResource BotonModuloInferior}" Background="#FFF2E6" BorderBrush="#FED7AA" Click="BtnCatalogo_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Canvas Width="14" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                            <Rectangle Canvas.Left="1.5" Canvas.Top="1.5" Width="4.3" Height="4.3" RadiusX="1" Fill="#C2410C"/>
+                            <Rectangle Canvas.Left="8" Canvas.Top="1.5" Width="4.3" Height="4.3" RadiusX="1" Fill="#C2410C"/>
+                            <Rectangle Canvas.Left="1.5" Canvas.Top="8" Width="4.3" Height="4.3" RadiusX="1" Fill="#C2410C"/>
+                            <Rectangle Canvas.Left="8" Canvas.Top="8" Width="4.3" Height="4.3" RadiusX="1" Fill="#C2410C"/>
+                        </Canvas>
+                        <TextBlock Text="Catálogo" Foreground="#9A3412" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <Button Height="44" Padding="8,0" Margin="0" FontWeight="Bold" FontSize="12" Cursor="Hand"
+                        Background="#071821" Foreground="#FFFFFF" Click="BtnCorte_Click">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Canvas Width="15" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
-                                        <Rectangle Canvas.Left="2" Canvas.Top="2" Width="11" Height="10" RadiusX="2" Stroke="#FFFFFF" StrokeThickness="1.6" Fill="Transparent"/>
-                                        <Line X1="5" Y1="6" X2="10" Y2="6" Stroke="#7CC4E8" StrokeThickness="1.6"/>
-                                        <Line X1="5" Y1="9" X2="8.5" Y2="9" Stroke="#7CC4E8" StrokeThickness="1.6"/>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Canvas Width="14" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                                        <Rectangle Canvas.Left="1.5" Canvas.Top="1.5" Width="11" Height="10" RadiusX="2" Stroke="#FFFFFF" StrokeThickness="1.5" Fill="Transparent"/>
+                                        <Line X1="4.5" Y1="5.5" X2="9.5" Y2="5.5" Stroke="#A9E5D1" StrokeThickness="1.5"/>
+                                        <Line X1="4.5" Y1="8.5" X2="8" Y2="8.5" Stroke="#A9E5D1" StrokeThickness="1.5"/>
                                     </Canvas>
                                     <TextBlock Text="Corte Caja (F8)" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
+                                    <Setter TargetName="Bd" Property="Background" Value="#145A4C"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>

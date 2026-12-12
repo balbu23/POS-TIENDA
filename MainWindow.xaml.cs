@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
@@ -20,6 +21,29 @@ namespace MiPOS
 {
     public partial class MainWindow : Window
     {
+        private sealed record TicketDiaItem(string Folio, string FolioYTotal, string Hora);
+
+        public sealed class LineaCarritoVisual
+        {
+            public ItemVenta Item { get; init; } = null!;
+            public int ProductoId => Item.ProductoId;
+            public string CodigoBarras => Item.CodigoBarras;
+            public string Nombre => Item.Nombre;
+            public decimal Cantidad => Item.Cantidad;
+            public string UnidadMedida => Item.UnidadMedida;
+            public decimal PrecioOriginal { get; set; }
+            public decimal PrecioUnitario => Item.PrecioUnitario;
+            public decimal Subtotal => Item.Subtotal;
+            public decimal AhorroLinea { get; set; }
+            public string NombrePromocion { get; set; } = string.Empty;
+
+            public bool TienePromocion => AhorroLinea > 0m && !string.IsNullOrWhiteSpace(NombrePromocion);
+            public Visibility VisibilidadPromocion => TienePromocion ? Visibility.Visible : Visibility.Collapsed;
+            public string EtiquetaPromocion => TienePromocion
+                ? $"PROMO: {NombrePromocion} (-{AhorroLinea:C2})"
+                : string.Empty;
+        }
+
         private readonly RepositorioProductos _repoProductos = new();
         private readonly RepositorioVentas _repoVentas = new();
         private readonly ServicioInactividad? _inactividad;
@@ -28,8 +52,12 @@ namespace MiPOS
         private readonly List<ItemVenta> _carrito = new();
         private readonly Dictionary<int, decimal> _preciosBaseCarrito = new();
         private readonly Dictionary<int, Producto> _productosEnCarrito = new();
+        private readonly Dictionary<ItemVenta, List<string>> _promosAplicadasPorLinea = new();
         private readonly Queue<List<ItemVenta>> _cuentasPausadas = new();
+        private readonly ObservableCollection<TicketDiaItem> _ticketsDelTurno = new();
         private CorteCaja? _corteActual;
+        private bool _viendoTicketHistorico = false;
+private string? _folioTicketHistoricoActual;
 
         private static readonly string RutaHistorialVentas = Path.Combine(
             AppDomain.CurrentDomain.BaseDirectory, "Data", "historial_ventas_pos.json");
@@ -59,6 +87,9 @@ namespace MiPOS
 
             RefrescarCarrito();
 
+            ListaTicketsDia.ItemsSource = _ticketsDelTurno;
+            CargarTicketsDelTurnoActual();
+
             _inactividad = new ServicioInactividad(TimeSpan.FromMinutes(10), CerrarPorInactividad);
             _inactividad.Iniciar();
 
@@ -73,11 +104,14 @@ namespace MiPOS
             EnfocarEscaneo();
         }
 
-        private void OnPromocionesActualizadasGlobal() => Dispatcher.Invoke(RefrescarCarrito);
+        private void OnPromocionesActualizadasGlobal() => Dispatcher.Invoke(() =>
+        {
+            if (!_viendoTicketHistorico) RefrescarCarrito();
+        });
 
         private void OnInventarioActualizadoGlobal() => Dispatcher.Invoke(() =>
         {
-            if (_carrito.Count == 0) return;
+            if (_carrito.Count == 0 || _viendoTicketHistorico) return;
 
             var productosBd = _repoProductos.Buscar("") ?? new List<Producto>();
             foreach (var item in _carrito)
@@ -114,7 +148,8 @@ namespace MiPOS
 
         private void EnfocarEscaneo()
         {
-            TxtCodigoEscaneo.Focus();
+            if (!_viendoTicketHistorico)
+                TxtCodigoEscaneo.Focus();
         }
 
         private void MainWindow_Closing(object? sender, CancelEventArgs e)
@@ -142,7 +177,29 @@ namespace MiPOS
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+           {
             SesionActual.RegistrarActividad();
+
+            if (e.Key == Key.F7)
+            {
+                e.Handled = true;
+                AbrirDevolucionCambio(_viendoTicketHistorico ? _folioTicketHistoricoActual : null);
+                return;
+            }
+
+            if (_viendoTicketHistorico)
+            {
+                if (e.Key == Key.Escape)
+                {
+                    e.Handled = true;
+                    SalirVistaTicketHistorico();
+                }
+                else if (e.Key is Key.F1 or Key.F2 or Key.F3 or Key.F4 or Key.Delete)
+                {
+                    e.Handled = true;
+                }
+                return;
+            }
 
             switch (e.Key)
             {
@@ -167,6 +224,10 @@ namespace MiPOS
                     e.Handled = true;
                     ReanudarCuenta();
                     break;
+                    case Key.F7:
+                    e.Handled = true;
+                    AbrirDevolucionCambio();
+                    break;
                 case Key.F8:
                     e.Handled = true;
                     AbrirCorteCaja();
@@ -187,10 +248,11 @@ namespace MiPOS
                     break;
             }
         }
+        }
 
         private void TxtCodigoEscaneo_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key != Key.Enter)
+            if (e.Key != Key.Enter || _viendoTicketHistorico)
                 return;
 
             e.Handled = true;
@@ -281,7 +343,6 @@ namespace MiPOS
                 });
             }
 
-            // Regresar cantidad a 1 después de agregar para escaneo continuo rápido
             TxtCantidadInput.Text = "1";
             RefrescarCarrito();
         }
@@ -293,10 +354,10 @@ namespace MiPOS
         {
             subtotalSinDescuento = 0m;
             ahorroTotal = 0m;
+            _promosAplicadasPorLinea.Clear();
 
             if (_carrito.Count == 0) return;
 
-            // 1. Restaurar precios base antes de evaluar reglas vigentes
             foreach (var item in _carrito)
             {
                 if (!_preciosBaseCarrito.TryGetValue(item.ProductoId, out decimal precioBase))
@@ -306,6 +367,7 @@ namespace MiPOS
                 }
                 item.PrecioUnitario = precioBase;
                 subtotalSinDescuento += precioBase * item.Cantidad;
+                _promosAplicadasPorLinea[item] = new List<string>();
             }
 
             var promociones = VentanaHerramientasPOS.ObtenerPromocionesVigentes();
@@ -316,21 +378,18 @@ namespace MiPOS
 
             foreach (var promo in promociones)
             {
-                // Reglas de tipo Combo / Paquete
                 if (promo.TipoMecanica.StartsWith("Combo", StringComparison.OrdinalIgnoreCase))
                 {
                     EvaluarPromocionCombo(promo, descuentosPorLinea, lineasConPromoNoAcumulable);
                     continue;
                 }
 
-                // Reglas de Regalo / Producto Gratis (X + Y)
                 if (promo.TipoMecanica.StartsWith("Regalo", StringComparison.OrdinalIgnoreCase))
                 {
                     EvaluarPromocionRegalo(promo, descuentosPorLinea, lineasConPromoNoAcumulable);
                     continue;
                 }
 
-                // Filtrar líneas elegibles según el alcance de la promoción
                 var elegibles = _carrito
                     .Where(item => (promo.Acumulable || !lineasConPromoNoAcumulable.Contains(item)) &&
                                    ProductoCoincideConAlcance(item, promo))
@@ -353,7 +412,7 @@ namespace MiPOS
                             ? baseLine * (promo.ValorDirecto / 100m)
                             : Math.Min(baseLine, promo.ValorDirecto * item.Cantidad);
 
-                        RegistrarDescuentoLinea(item, desc, promo.Acumulable, descuentosPorLinea, lineasConPromoNoAcumulable);
+                        RegistrarDescuentoLinea(item, desc, promo.Nombre, promo.Acumulable, descuentosPorLinea, lineasConPromoNoAcumulable);
                     }
                 }
                 else if (promo.TipoMecanica.StartsWith("Multipack", StringComparison.OrdinalIgnoreCase) && promo.LlevaN > promo.PagaM && promo.PagaM > 0)
@@ -368,7 +427,6 @@ namespace MiPOS
 
                         if (unidadesGratis > 0)
                         {
-                            // Descuenta las unidades de menor precio primero
                             var unidadesOrdenadas = elegibles
                                 .SelectMany(i => Enumerable.Repeat(i, (int)Math.Floor(i.Cantidad)))
                                 .OrderBy(i => _preciosBaseCarrito[i.ProductoId])
@@ -376,7 +434,7 @@ namespace MiPOS
 
                             foreach (var u in unidadesOrdenadas)
                             {
-                                RegistrarDescuentoLinea(u, _preciosBaseCarrito[u.ProductoId], promo.Acumulable, descuentosPorLinea, lineasConPromoNoAcumulable);
+                                RegistrarDescuentoLinea(u, _preciosBaseCarrito[u.ProductoId], promo.Nombre, promo.Acumulable, descuentosPorLinea, lineasConPromoNoAcumulable);
                             }
                         }
                     }
@@ -389,7 +447,7 @@ namespace MiPOS
                             if (unidadesGratis > 0)
                             {
                                 decimal desc = unidadesGratis * _preciosBaseCarrito[item.ProductoId];
-                                RegistrarDescuentoLinea(item, desc, promo.Acumulable, descuentosPorLinea, lineasConPromoNoAcumulable);
+                                RegistrarDescuentoLinea(item, desc, promo.Nombre, promo.Acumulable, descuentosPorLinea, lineasConPromoNoAcumulable);
                             }
                         }
                     }
@@ -417,7 +475,7 @@ namespace MiPOS
 
                         decimal desc = Math.Max(0m, baseLine - nuevoTotalLinea);
                         if (desc > 0)
-                            RegistrarDescuentoLinea(item, desc, promo.Acumulable, descuentosPorLinea, lineasConPromoNoAcumulable);
+                            RegistrarDescuentoLinea(item, desc, promo.Nombre, promo.Acumulable, descuentosPorLinea, lineasConPromoNoAcumulable);
                     }
                 }
                 else if (promo.TipoMecanica.StartsWith("Liquidación", StringComparison.OrdinalIgnoreCase))
@@ -428,13 +486,12 @@ namespace MiPOS
                         {
                             decimal baseLine = _preciosBaseCarrito[item.ProductoId] * item.Cantidad;
                             decimal desc = baseLine * (promo.PorcentajeCaducidad / 100m);
-                            RegistrarDescuentoLinea(item, desc, promo.Acumulable, descuentosPorLinea, lineasConPromoNoAcumulable);
+                            RegistrarDescuentoLinea(item, desc, promo.Nombre, promo.Acumulable, descuentosPorLinea, lineasConPromoNoAcumulable);
                         }
                     }
                 }
             }
 
-            // 2. Aplicar descuentos calculados a cada línea
             foreach (var kv in descuentosPorLinea)
             {
                 var item = kv.Key;
@@ -494,7 +551,7 @@ namespace MiPOS
             foreach (var (item, cantReq) in lineasDelCombo)
             {
                 decimal aporte = (_preciosBaseCarrito[item.ProductoId] * cantReq) / precioNormalUnCombo;
-                RegistrarDescuentoLinea(item, descuentoTotal * aporte, promo.Acumulable, descuentosPorLinea, lineasBloqueadas);
+                RegistrarDescuentoLinea(item, descuentoTotal * aporte, promo.Nombre, promo.Acumulable, descuentosPorLinea, lineasBloqueadas);
             }
         }
 
@@ -521,7 +578,7 @@ namespace MiPOS
 
                     int unidadesBeneficio = grupos * promo.RegaloLlevaY;
                     decimal desc = unidadesBeneficio * _preciosBaseCarrito[item.ProductoId] * (pctDesc / 100m);
-                    RegistrarDescuentoLinea(item, desc, promo.Acumulable, descuentosPorLinea, lineasBloqueadas);
+                    RegistrarDescuentoLinea(item, desc, promo.Nombre, promo.Acumulable, descuentosPorLinea, lineasBloqueadas);
                 }
             }
             else
@@ -542,19 +599,22 @@ namespace MiPOS
                 if (unidadesGratisDisponibles <= 0) return;
 
                 decimal desc = unidadesGratisDisponibles * _preciosBaseCarrito[itemRegalo.ProductoId] * (pctDesc / 100m);
-                RegistrarDescuentoLinea(itemRegalo, desc, promo.Acumulable, descuentosPorLinea, lineasBloqueadas);
+                RegistrarDescuentoLinea(itemRegalo, desc, promo.Nombre, promo.Acumulable, descuentosPorLinea, lineasBloqueadas);
             }
         }
 
-        private static void RegistrarDescuentoLinea(
+        private void RegistrarDescuentoLinea(
             ItemVenta item,
             decimal descuento,
+            string nombrePromo,
             bool acumulable,
             Dictionary<ItemVenta, decimal> descuentosPorLinea,
             HashSet<ItemVenta> lineasBloqueadas)
         {
             if (descuento <= 0m) return;
             descuentosPorLinea[item] += descuento;
+            if (_promosAplicadasPorLinea.TryGetValue(item, out var lista) && !lista.Contains(nombrePromo))
+                lista.Add(nombrePromo);
             if (!acumulable)
                 lineasBloqueadas.Add(item);
         }
@@ -593,7 +653,6 @@ namespace MiPOS
                     provProd.Contains(r.Nombre, StringComparison.OrdinalIgnoreCase));
             }
 
-            // Alcance por Producto(s) específico(s)
             return promo.Referencias.Any(r =>
                 r.ProductoId == item.ProductoId ||
                 (!string.IsNullOrWhiteSpace(item.CodigoBarras) &&
@@ -605,8 +664,25 @@ namespace MiPOS
         {
             AplicarPromocionesVigentesAlCarrito(out decimal subtotalSinDescuento, out decimal ahorroTotal);
 
+            var lineasVisuales = _carrito.Select(item =>
+            {
+                decimal precioBase = _preciosBaseCarrito.TryGetValue(item.ProductoId, out decimal pBase) ? pBase : item.PrecioUnitario;
+                decimal ahorroLinea = Math.Max(0m, Math.Round((precioBase * item.Cantidad) - item.Subtotal, 2));
+                string nombresPromo = _promosAplicadasPorLinea.TryGetValue(item, out var nombres) && nombres.Count > 0
+                    ? string.Join(" + ", nombres)
+                    : string.Empty;
+
+                return new LineaCarritoVisual
+                {
+                    Item = item,
+                    PrecioOriginal = precioBase,
+                    AhorroLinea = ahorroLinea,
+                    NombrePromocion = nombresPromo
+                };
+            }).ToList();
+
             GridCarrito.ItemsSource = null;
-            GridCarrito.ItemsSource = _carrito;
+            GridCarrito.ItemsSource = lineasVisuales;
 
             decimal totalFinal = 0;
             decimal articulos = 0;
@@ -617,9 +693,19 @@ namespace MiPOS
             }
 
             TxtArticulos.Text = articulos.ToString("0.###");
-            TxtSubtotal.Text = ahorroTotal > 0m
-                ? $"{subtotalSinDescuento:C2} (-{ahorroTotal:C2})"
-                : subtotalSinDescuento.ToString("C2");
+            if (TxtEncabezadoProductosVenta != null)
+            {
+                string etiquetaArt = articulos == 1m ? "artículo" : "artículos";
+                TxtEncabezadoProductosVenta.Text = $"Productos en la venta ({articulos:0.###} {etiquetaArt})";
+            }
+
+            TxtSubtotal.Text = subtotalSinDescuento.ToString("C2");
+            if (PanelAhorroPromociones != null && TxtAhorroPromociones != null)
+            {
+                PanelAhorroPromociones.Visibility = ahorroTotal > 0m ? Visibility.Visible : Visibility.Collapsed;
+                TxtAhorroPromociones.Text = $"-{ahorroTotal:C2}";
+            }
+
             TxtTotal.Text = totalFinal.ToString("C2");
 
             if (BtnReanudar.Content is StackPanel panelReanudar)
@@ -641,18 +727,34 @@ namespace MiPOS
 
         private void AbrirBusqueda()
         {
+            if (_viendoTicketHistorico) return;
+
             var ventana = new VentanaBusqueda { Owner = this };
-            if (ventana.ShowDialog() == true && ventana.ProductoSeleccionado != null)
+            ventana.ProductoAgregado += (prod, cant) =>
             {
-                AgregarProductoAlCarrito(ventana.ProductoSeleccionado);
-            }
+                TxtCantidadInput.Text = cant.ToString("0.###", CultureInfo.InvariantCulture);
+                AgregarProductoAlCarrito(prod);
+            };
+
+            ventana.ShowDialog();
             EnfocarEscaneo();
         }
 
-        private void BtnCobrar_Click(object sender, RoutedEventArgs e) => CobrarVenta();
+        private void BtnCobrar_Click(object sender, RoutedEventArgs e)
+        {
+          if (_viendoTicketHistorico)
+            {
+                AbrirDevolucionCambio(_folioTicketHistoricoActual);
+                return;
+            }
+
+            CobrarVenta();  
+        }
 
         private void CobrarVenta()
         {
+            if (_viendoTicketHistorico) return;
+
             if (_carrito.Count == 0)
             {
                 MessageBox.Show("Agrega al menos un producto antes de cobrar.", "Carrito vacío", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -680,7 +782,6 @@ namespace MiPOS
                     return;
                 }
 
-                // Capturar snapshot de líneas y pagos antes de registrar y limpiar carrito
                 var lineasVendidas = _carrito.Select(i => new VentanaReportes.DetalleLineaComprobante(
                     sku: string.IsNullOrWhiteSpace(i.CodigoBarras) ? $"PROD-{i.ProductoId:D3}" : i.CodigoBarras,
                     producto: i.Nombre,
@@ -732,6 +833,8 @@ namespace MiPOS
                     total,
                     metodoPagoResumen,
                     lineasVendidas.Count);
+
+                RegistrarTicketEnPanelDia(res.Folio ?? $"#{ventaId:D3}", total, DateTime.Now);
 
                 string mensajeVenta = $"{res.Mensaje}\nCambio a entregar: {res.Cambio:C2}";
                 if (!historialGuardado)
@@ -898,9 +1001,34 @@ namespace MiPOS
 
         private void BtnQuitar_Click(object sender, RoutedEventArgs e) => QuitarSeleccionado();
 
+        private void BtnQuitarFila_Click(object sender, RoutedEventArgs e)
+        {
+            if (_viendoTicketHistorico) return;
+
+            if (sender is FrameworkElement { DataContext: LineaCarritoVisual linea })
+            {
+                GridCarrito.SelectedItem = linea;
+                QuitarSeleccionado();
+            }
+            else if (sender is FrameworkElement { DataContext: ItemVenta item })
+            {
+                GridCarrito.SelectedItem = item;
+                QuitarSeleccionado();
+            }
+        }
+
         private void QuitarSeleccionado()
         {
-            if (GridCarrito.SelectedItem is not ItemVenta item)
+            if (_viendoTicketHistorico) return;
+
+            ItemVenta? item = GridCarrito.SelectedItem switch
+            {
+                LineaCarritoVisual linea => linea.Item,
+                ItemVenta directo => directo,
+                _ => null
+            };
+
+            if (item == null)
                 return;
 
             if (!AutorizarAccionSensible($"Quitar '{item.Nombre}' del carrito"))
@@ -916,7 +1044,15 @@ namespace MiPOS
             EnfocarEscaneo();
         }
 
-        private void BtnCancelarVenta_Click(object sender, RoutedEventArgs e) => CancelarVentaActual();
+        private void BtnCancelarVenta_Click(object sender, RoutedEventArgs e)
+        {
+            if (_viendoTicketHistorico)
+            {
+                SalirVistaTicketHistorico();
+                return;
+            }
+            CancelarVentaActual();
+        }
 
         private void CancelarVentaActual()
         {
@@ -940,7 +1076,7 @@ namespace MiPOS
 
         private void PausarCuenta()
         {
-            if (_carrito.Count == 0)
+            if (_viendoTicketHistorico || _carrito.Count == 0)
             {
                 EnfocarEscaneo();
                 return;
@@ -964,6 +1100,9 @@ namespace MiPOS
 
         private void ReanudarCuenta()
         {
+            if (_viendoTicketHistorico)
+                SalirVistaTicketHistorico();
+
             if (_cuentasPausadas.Count == 0)
             {
                 EnfocarEscaneo();
@@ -1049,6 +1188,9 @@ namespace MiPOS
 
         private void AbrirCorteCaja()
         {
+            if (_viendoTicketHistorico)
+                SalirVistaTicketHistorico();
+
             if (!AutorizacionAdminService.SolicitarAutorizacion(this, "Autoriza abrir el corte de caja (F8)."))
                 return;
 
@@ -1062,6 +1204,9 @@ namespace MiPOS
                     SesionActual.UsuarioActivo!.Id,
                     corteWin.FondoSiguienteTurno);
                 ActualizarEstadoCorte();
+
+                _ticketsDelTurno.Clear();
+                ActualizarVistaTicketsDia();
             }
             EnfocarEscaneo();
         }
@@ -1077,7 +1222,7 @@ namespace MiPOS
         {
             var win = new VentanaHerramientasPOS { Owner = this };
             win.ShowDialog();
-            RefrescarCarrito();
+            if (!_viendoTicketHistorico) RefrescarCarrito();
             EnfocarEscaneo();
         }
 
@@ -1094,11 +1239,26 @@ namespace MiPOS
             win.ShowDialog();
             EnfocarEscaneo();
         }
+        private void BtnDevolucionCambio_Click(object sender, RoutedEventArgs e)
+        {
+    AbrirDevolucionCambio(_viendoTicketHistorico ? _folioTicketHistoricoActual : null);
+        }
+
+        private void AbrirDevolucionCambio(string? folioInicial = null)
+        {
+        var win = new VentanaDevolucionCambio(folioInicial) { Owner = this };
+        if (win.ShowDialog() == true && _viendoTicketHistorico)
+        {
+        SalirVistaTicketHistorico();
+        }
+        EnfocarEscaneo();
+        }
 
         private void BtnReportes_Click(object sender, RoutedEventArgs e)
         {
             var win = new VentanaReportes { Owner = this };
             win.ShowDialog();
+            CargarTicketsDelTurnoActual();
             EnfocarEscaneo();
         }
 
@@ -1124,7 +1284,7 @@ namespace MiPOS
             if (OverlayCarritoVacio == null) return;
 
             var storyboard = (Storyboard)FindResource("AnimacionCarritoFlotante");
-            if (_carrito.Count == 0)
+            if (_carrito.Count == 0 && !_viendoTicketHistorico)
             {
                 OverlayCarritoVacio.Visibility = Visibility.Visible;
                 storyboard.Begin(this, isControllable: true);
@@ -1134,6 +1294,180 @@ namespace MiPOS
                 storyboard.Stop(this);
                 OverlayCarritoVacio.Visibility = Visibility.Collapsed;
             }
+        }
+
+        private void RegistrarTicketEnPanelDia(string folio, decimal total, DateTime fechaHora)
+        {
+            string folioLimpio = folio.StartsWith("#") ? $"Ticket {folio}" : $"Ticket #{folio}";
+            _ticketsDelTurno.Insert(0, new TicketDiaItem(folio, $"{folioLimpio} - {total:C2}", fechaHora.ToString("HH:mm")));
+            ActualizarVistaTicketsDia();
+        }
+
+        private void CargarTicketsDelTurnoActual()
+        {
+            try
+            {
+                _ticketsDelTurno.Clear();
+                if (!File.Exists(RutaHistorialVentas))
+                {
+                    ActualizarVistaTicketsDia();
+                    return;
+                }
+
+                var historial = JsonSerializer.Deserialize<List<VentanaReportes.VentaReporte>>(File.ReadAllText(RutaHistorialVentas));
+                if (historial == null)
+                {
+                    ActualizarVistaTicketsDia();
+                    return;
+                }
+
+                DateTime inicioTurno = DateTime.Today;
+                if (!string.IsNullOrWhiteSpace(_corteActual?.FechaApertura) &&
+                    DateTime.TryParse(_corteActual.FechaApertura, out DateTime fechaParseada))
+                {
+                    inicioTurno = fechaParseada;
+                }
+
+                var ventasTurno = historial
+                    .Where(v => v.FechaHora >= inicioTurno && !string.Equals(v.Estado, "Cancelada", StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(v => v.FechaHora);
+
+                foreach (var v in ventasTurno)
+                {
+                    string folioLimpio = v.Folio.StartsWith("#") ? $"Ticket {v.Folio}" : $"Ticket #{v.Folio}";
+                    _ticketsDelTurno.Add(new TicketDiaItem(v.Folio, $"{folioLimpio} - {v.Total:C2}", v.FechaHora.ToString("HH:mm")));
+                }
+
+                ActualizarVistaTicketsDia();
+            }
+            catch
+            {
+                ActualizarVistaTicketsDia();
+            }
+        }
+
+        private void ActualizarVistaTicketsDia()
+        {
+            if (TxtContadorTicketsDia != null)
+                TxtContadorTicketsDia.Text = _ticketsDelTurno.Count.ToString();
+
+            if (TxtSinTicketsDia != null)
+                TxtSinTicketsDia.Visibility = _ticketsDelTurno.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void ListaTicketsDia_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (ListaTicketsDia.SelectedItem is not TicketDiaItem seleccionado)
+                return;
+
+            if (!_viendoTicketHistorico && _carrito.Count > 0)
+            {
+                MessageBox.Show(
+                    "Termina, pausa (F4) o cancela la venta actual antes de consultar un ticket del día.",
+                    "Venta en curso",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                ListaTicketsDia.SelectedItem = null;
+                EnfocarEscaneo();
+                return;
+            }
+
+            CargarDetalleTicketEnPantalla(seleccionado.Folio);
+        }
+
+        private void CargarDetalleTicketEnPantalla(string folio)
+        {
+            
+            try
+            {
+                if (!File.Exists(RutaHistorialVentas)) return;
+
+                var historial = JsonSerializer.Deserialize<List<VentanaReportes.VentaReporte>>(File.ReadAllText(RutaHistorialVentas));
+                var venta = historial?.FirstOrDefault(v => string.Equals(v.Folio, folio, StringComparison.OrdinalIgnoreCase));
+                if (venta == null) return;
+
+                _viendoTicketHistorico = true;
+                _folioTicketHistoricoActual = venta.Folio;
+                BtnCobrar.IsEnabled = true;
+                TxtBotonCobrar.Text = "DEVOLUCIÓN / CAMBIO (F7)";
+
+                var itemsTicket = venta.Items.Select((linea, idx) =>
+                {
+                    var itemVenta = new ItemVenta
+                    {
+                        ProductoId = idx + 1,
+                        CodigoBarras = linea.Sku,
+                        Nombre = linea.Producto,
+                        UnidadMedida = "Pza",
+                        Cantidad = linea.Cantidad,
+                        PrecioUnitario = linea.PrecioUnitario,
+                        CostoUnitario = linea.CostoUnitario
+                    };
+                    return new LineaCarritoVisual
+                    {
+                        Item = itemVenta,
+                        PrecioOriginal = linea.PrecioUnitario,
+                        AhorroLinea = 0m,
+                        NombrePromocion = string.Empty
+                    };
+                }).ToList();
+
+                GridCarrito.ItemsSource = null;
+                GridCarrito.ItemsSource = itemsTicket;
+
+                decimal totalArticulos = itemsTicket.Sum(i => i.Cantidad);
+                decimal subtotalCalculado = itemsTicket.Sum(i => i.Subtotal);
+
+                TxtArticulos.Text = totalArticulos.ToString("0.###");
+                if (TxtEncabezadoProductosVenta != null)
+                {
+                    string etiquetaArt = totalArticulos == 1m ? "artículo" : "artículos";
+                    TxtEncabezadoProductosVenta.Text = $"Detalle del ticket #{venta.Folio} ({totalArticulos:0.###} {etiquetaArt})";
+                }
+                TxtSubtotal.Text = (subtotalCalculado + venta.Descuento).ToString("C2");
+                if (PanelAhorroPromociones != null && TxtAhorroPromociones != null)
+                {
+                    PanelAhorroPromociones.Visibility = venta.Descuento > 0m ? Visibility.Visible : Visibility.Collapsed;
+                    TxtAhorroPromociones.Text = $"-{venta.Descuento:C2}";
+                }
+                TxtTotal.Text = venta.Total.ToString("C2");
+
+                BtnCobrar.IsEnabled = false;
+                TxtBotonCobrar.Text = $"TICKET COBRADO ({venta.MetodoPago.ToUpper()})";
+                BtnQuitar.IsEnabled = false;
+                TxtCodigoEscaneo.IsEnabled = false;
+                TxtCantidadInput.IsEnabled = false;
+                BtnCancelarVenta.Content = "Cerrar vista (Esc)";
+
+                if (OverlayCarritoVacio != null)
+                {
+                    var storyboard = (Storyboard)FindResource("AnimacionCarritoFlotante");
+                    storyboard.Stop(this);
+                    OverlayCarritoVacio.Visibility = Visibility.Collapsed;
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"No se pudo cargar el detalle del ticket:\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                SalirVistaTicketHistorico();
+            }
+            
+        }
+
+        private void SalirVistaTicketHistorico()
+        {
+            _viendoTicketHistorico = false;
+            ListaTicketsDia.SelectedItem = null;
+
+            BtnCobrar.IsEnabled = true;
+            TxtBotonCobrar.Text = "COBRAR VENTA (F1)";
+            BtnQuitar.IsEnabled = true;
+            TxtCodigoEscaneo.IsEnabled = true;
+            TxtCantidadInput.IsEnabled = true;
+            BtnCancelarVenta.Content = "Cancelar (Esc)";
+
+            RefrescarCarrito();
+            EnfocarEscaneo();
         }
 
         private void ActualizarFechaHora()
@@ -1183,9 +1517,10 @@ namespace MiPOS
             var val = prop.GetValue(obj);
             return val is decimal d ? d : (val is double db ? (decimal)db : null);
         }
+
         private static void NotificarCambioInventarioGlobal()
-{
-    SincronizacionPosService.NotificarInventarioActualizado();
-}
+        {
+            SincronizacionPosService.NotificarInventarioActualizado();
+        }
     }
 }

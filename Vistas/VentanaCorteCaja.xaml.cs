@@ -187,7 +187,7 @@ namespace MiPOS.Vistas
             decimal neto = efectivo - fondoSig;
             TxtPreviewRetiroNeto.Text = neto.ToString("C2");
             TxtPreviewRetiroNeto.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
-                neto < 0 ? "#A32B2B" : "#164A63"));
+                neto < 0 ? "#A32B2B" : "#145A4C"));
         }
 
         // =========================================================================
@@ -268,7 +268,7 @@ namespace MiPOS.Vistas
                 : "Ticket Z generado (usa 'Reimprimir Ticket Z' o 'Guardar PDF' para imprimir).";
         }
 
-        private RegistroCorteHistorial ConstruirRegistroCorteZ(
+private RegistroCorteHistorial ConstruirRegistroCorteZ(
             int corteId,
             DateTime apertura,
             DateTime cierre,
@@ -294,6 +294,17 @@ namespace MiPOS.Vistas
             decimal vtaCredito = activas.Where(v => v.MetodoPago.Contains("Crédito", StringComparison.OrdinalIgnoreCase) || v.MetodoPago.Contains("Fiado", StringComparison.OrdinalIgnoreCase)).Sum(v => v.Total);
 
             ObtenerFlujoCajaBitacora(apertura, cierre, out decimal abonosClientesEf, out decimal salidasEfectivo);
+
+            // Incorporar el flujo neto en efectivo por Devoluciones y Cambios del turno
+            decimal ajusteNetoDevolucionesEf = SincronizacionPosService.ObtenerMovimientosTurnoActual()
+                .Where(m => m.Fecha >= apertura && m.Fecha <= cierre &&
+                            m.MetodoPago.Contains("Efectivo", StringComparison.OrdinalIgnoreCase) &&
+                            (string.Equals(m.Categoria, "CambioCobro", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(m.Categoria, "DevolucionEfectivo", StringComparison.OrdinalIgnoreCase)))
+                .Sum(m => m.EsIngreso ? m.Monto : -m.Monto);
+
+            esperadoEfectivo += ajusteNetoDevolucionesEf;
+            diferenciaEfectivo = efectivoContado - esperadoEfectivo;
 
             if (activas.Count == 0)
             {
@@ -347,23 +358,23 @@ namespace MiPOS.Vistas
 
             if (r.DiferenciaEfectivo == 0m)
             {
-                BannerResultadoCuadre.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#D6F2E1"));
-                BannerResultadoCuadre.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8FD1AA"));
+                BannerResultadoCuadre.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A9E5D1"));
+                BannerResultadoCuadre.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E9B83"));
                 TxtTituloResultadoCuadre.Text = "✓ CUADRE EXACTO";
-                TxtTituloResultadoCuadre.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#166D3B"));
+                TxtTituloResultadoCuadre.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C"));
                 TxtSubtituloResultadoCuadre.Text = "El efectivo contado coincide exactamente con el saldo esperado por el sistema.";
-                TxtMontoDiferenciaGrande.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#166D3B"));
-                TxtKpiDiferencia.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#166D3B"));
+                TxtMontoDiferenciaGrande.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C"));
+                TxtKpiDiferencia.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C"));
             }
             else if (r.DiferenciaEfectivo > 0m)
             {
-                BannerResultadoCuadre.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DCEBF3"));
-                BannerResultadoCuadre.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#9CC2D6"));
+                BannerResultadoCuadre.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A9E5D1"));
+                BannerResultadoCuadre.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E9B83"));
                 TxtTituloResultadoCuadre.Text = "+ SOBRANTE EN CAJA";
-                TxtTituloResultadoCuadre.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#164A63"));
+                TxtTituloResultadoCuadre.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C"));
                 TxtSubtituloResultadoCuadre.Text = "Se registró un excedente físico respecto al efectivo esperado por el sistema.";
-                TxtMontoDiferenciaGrande.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#164A63"));
-                TxtKpiDiferencia.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#164A63"));
+                TxtMontoDiferenciaGrande.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C"));
+                TxtKpiDiferencia.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#145A4C"));
             }
             else
             {
@@ -879,6 +890,26 @@ namespace MiPOS.Vistas
         {
             abonosClientesEf = 0m;
             salidasEfectivo = 0m;
+
+            // Sumar también impactos en efectivo por Devoluciones y Cambios del turno actual
+            try
+            {
+                foreach (var mov in SincronizacionPosService.ObtenerMovimientosTurnoActual())
+                {
+                    if (mov.Fecha < apertura || mov.Fecha > cierre) continue;
+                    if (!mov.MetodoPago.Contains("Efectivo", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    if (string.Equals(mov.Categoria, "CambioCobro", StringComparison.OrdinalIgnoreCase) && mov.EsIngreso)
+                    {
+                        abonosClientesEf += mov.Monto;
+                    }
+                    else if (string.Equals(mov.Categoria, "DevolucionEfectivo", StringComparison.OrdinalIgnoreCase) && !mov.EsIngreso)
+                    {
+                        salidasEfectivo += mov.Monto;
+                    }
+                }
+            }
+            catch { }
 
             try
             {

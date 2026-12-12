@@ -5,7 +5,7 @@
         Height="290" Width="360"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        Background="#F4F6F9">
+        Background="#F1EEE7">
     <Border Margin="20" Padding="20" Background="White" CornerRadius="12">
         <Border.Effect>
             <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.12"/>
@@ -15,13 +15,13 @@
             <TextBlock Text="Autorización requerida"
                        FontSize="18"
                        FontWeight="Bold"
-                       Foreground="#1E293B"
+                       Foreground="#071821"
                        HorizontalAlignment="Center"/>
 
             <TextBlock x:Name="TxtMotivoAccion"
                        Text="Ingrese el PIN de supervisor o administrador"
                        FontSize="12"
-                       Foreground="#64748B"
+                       Foreground="#145A4C"
                        TextWrapping="Wrap"
                        TextAlignment="Center"
                        Margin="0,6,0,16"/>
@@ -44,8 +44,8 @@
                 <Button Grid.Column="0"
                         Content="Cancelar"
                         Height="36"
-                        Background="#E2E8F0"
-                        Foreground="#1E293B"
+                        Background="#FFFFFF"
+                        Foreground="#071821"
                         BorderThickness="0"
                         Cursor="Hand"
                         Click="BtnCancelar_Click"/>
@@ -54,7 +54,7 @@
                         Content="Autorizar"
                         Height="36"
                         FontWeight="SemiBold"
-                        Background="#0F766E"
+                        Background="#145A4C"
                         Foreground="White"
                         BorderThickness="0"
                         Cursor="Hand"

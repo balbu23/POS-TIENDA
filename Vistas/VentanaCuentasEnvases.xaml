@@ -1,97 +1,71 @@
 <Window x:Class="MiPOS.Vistas.VentanaCuentasEnvases"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Proveedores, Clientes y Envases"
-        Height="780" Width="1340"
-        MinHeight="680" MinWidth="1120"
-        WindowState="Maximized"
-        WindowStartupLocation="CenterOwner"
-        Background="#DCE6DE"
-        FontFamily="Segoe UI Variable Display, Segoe UI">
+        Title="Proveedores, Clientes (Fiados) y Control de Envases"
+        Width="1340" Height="820" MinWidth="1120" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="#DCE6DE" FontFamily="Segoe UI">
 
     <Window.Resources>
-        <!-- TextBox con Placeholder mediante Tag -->
-        <Style x:Key="CampoTexto" TargetType="TextBox">
-            <Setter Property="Height" Value="35"/>
-            <Setter Property="Padding" Value="10,4"/>
+        <!-- Paleta Base: #DCE6DE (Fondo), #F1F5F1 (Superficies), #143628 (Verde Bosque), #1D5B79 (Azul Petróleo) -->
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+
+        <!-- Botones de Pestañas -->
+        <Style x:Key="BotonTabActivo" TargetType="Button">
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Padding" Value="18,0"/>
+            <Setter Property="Background" Value="#143628"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#AEC6B2"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8">
-                            <Grid>
-                                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="PlaceholderText"
-                                           Text="{TemplateBinding Tag}"
-                                           Margin="11,0,10,0"
-                                           VerticalAlignment="Center"
-                                           Foreground="#7B9688"
-                                           FontSize="12.5"
-                                           TextTrimming="CharacterEllipsis"
-                                           IsHitTestVisible="False"
-                                           Visibility="Collapsed"/>
-                            </Grid>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="Text" Value="">
-                                <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#1E4D3B"/>
-                                <Setter TargetName="Bd" Property="BorderThickness" Value="1.6"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Background" Value="#E4ECE5"/>
-                                <Setter Property="Foreground" Value="#637D70"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <Style x:Key="EtiquetaCampo" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+        <Style x:Key="BotonTabInactivo" TargetType="Button" BasedOn="{StaticResource BotonTabActivo}">
+            <Setter Property="Background" Value="White"/>
             <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="BorderThickness" Value="1.2"/>
+            <Setter Property="BorderBrush" Value="#B8CBBF"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
-        <Style x:Key="TituloTarjeta" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="14.5"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#143628"/>
-        </Style>
-
-        <!-- Botones principales -->
+        <!-- Botones de Acción -->
         <Style x:Key="BotonVerde" TargetType="Button">
-            <Setter Property="Background" Value="#1E4D3B"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="13"/>
             <Setter Property="Height" Value="36"/>
             <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Background" Value="#143628"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#143628"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Background" Value="#A5B8AC"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#1E4D39"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -99,26 +73,17 @@
             </Setter>
         </Style>
 
-        <Style x:Key="BotonAzul" TargetType="Button">
+        <Style x:Key="BotonAzul" TargetType="Button" BasedOn="{StaticResource BotonVerde}">
             <Setter Property="Background" Value="#1D5B79"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Height" Value="36"/>
-            <Setter Property="Padding" Value="16,0"/>
-            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#144359"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Background" Value="#A5B8AC"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#267399"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -127,16 +92,20 @@
         </Style>
 
         <Style x:Key="BotonAmbar" TargetType="Button" BasedOn="{StaticResource BotonVerde}">
-            <Setter Property="Background" Value="#B45309"/>
+            <Setter Property="Background" Value="#FDF3E7"/>
+            <Setter Property="Foreground" Value="#9C4E00"/>
+            <Setter Property="BorderBrush" Value="#E6B87A"/>
+            <Setter Property="BorderThickness" Value="1.3"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#92400E"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#FDE6C4"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -144,30 +113,22 @@
             </Setter>
         </Style>
 
-        <Style x:Key="BotonSecundario" TargetType="Button">
-            <Setter Property="Background" Value="#D5E3D7"/>
+        <Style x:Key="BotonSecundario" TargetType="Button" BasedOn="{StaticResource BotonVerde}">
+            <Setter Property="Background" Value="White"/>
             <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#AEC6B2"/>
-            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="#B8CBBF"/>
+            <Setter Property="BorderThickness" Value="1.2"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="Height" Value="35"/>
-            <Setter Property="Padding" Value="14,0"/>
-            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="9" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1E4D3B"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#143628"/>
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#EBF2ED"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -175,43 +136,89 @@
             </Setter>
         </Style>
 
-        <!-- Pestañas superiores -->
-        <Style x:Key="BotonTabActivo" TargetType="Button" BasedOn="{StaticResource BotonAzul}">
-            <Setter Property="Height" Value="35"/>
-            <Setter Property="Padding" Value="16,0"/>
+        <!-- Botón Rojo Cancelar / Ocultar -->
+        <Style x:Key="BotonRojoCancelar" TargetType="Button" BasedOn="{StaticResource BotonVerde}">
+            <Setter Property="Background" Value="#FAD9D9"/>
+            <Setter Property="Foreground" Value="#9E2F2F"/>
+            <Setter Property="BorderBrush" Value="#D98282"/>
+            <Setter Property="BorderThickness" Value="1.3"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#B93838"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
-        <Style x:Key="BotonTabInactivo" TargetType="Button" BasedOn="{StaticResource BotonSecundario}">
-            <Setter Property="Height" Value="35"/>
-            <Setter Property="Padding" Value="16,0"/>
-            <Setter Property="Background" Value="#E6EFE8"/>
-        </Style>
-
-        <!-- Botones compactos dentro de las filas estilizadas -->
-        <Style x:Key="BotonFilaAccion" TargetType="Button">
-            <Setter Property="Height" Value="29"/>
+        <Style x:Key="BotonFilaMini" TargetType="Button" BasedOn="{StaticResource BotonSecundario}">
+            <Setter Property="Height" Value="30"/>
             <Setter Property="Padding" Value="11,0"/>
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Background" Value="#E6EFE8"/>
+        </Style>
+
+        <!-- TextBox Azul Pastel (#E5F1F8 / #9CC2D6 / #143628) -->
+        <Style x:Key="CampoTexto" TargetType="TextBox">
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Padding" Value="11,0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Background" Value="#E5F1F8"/>
+            <Setter Property="BorderBrush" Value="#9CC2D6"/>
+            <Setter Property="BorderThickness" Value="1.3"/>
             <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#B4C9B8"/>
-            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="7" Padding="{TemplateBinding Padding}">
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="2,0" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- TextBox Naranja para Plazos / Días de Crédito -->
+        <Style x:Key="CampoTextoNaranja" TargetType="TextBox" BasedOn="{StaticResource CampoTexto}">
+            <Setter Property="BorderBrush" Value="#E07A22"/>
+            <Setter Property="BorderThickness" Value="1.8"/>
+        </Style>
+
+        <!-- ToggleButton Días de la Semana en Azul (#1D5B79 / #DCEBF3) -->
+        <Style x:Key="BadgeDiaAzul" TargetType="ToggleButton">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="48"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Background" Value="#DCEBF3"/>
+            <Setter Property="Foreground" Value="#1D5B79"/>
+            <Setter Property="BorderBrush" Value="#9CC2D6"/>
+            <Setter Property="BorderThickness" Value="1.2"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1E4D3B"/>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="#143628"/>
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter Property="Foreground" Value="White"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -219,769 +226,645 @@
             </Setter>
         </Style>
 
-        <Style x:Key="BotonFilaPrimario" TargetType="Button" BasedOn="{StaticResource BotonFilaAccion}">
-            <Setter Property="Background" Value="#1D5B79"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#144359"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#144359"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="BotonFilaVerde" TargetType="Button" BasedOn="{StaticResource BotonFilaAccion}">
-            <Setter Property="Background" Value="#1E4D3B"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#143628"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#143628"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="BotonFilaPeligro" TargetType="Button" BasedOn="{StaticResource BotonFilaAccion}">
-            <Setter Property="Background" Value="#FAD9D9"/>
-            <Setter Property="Foreground" Value="#A32B2B"/>
-            <Setter Property="BorderBrush" Value="#E2A3A3"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#A32B2B"/>
-                    <Setter Property="BorderBrush" Value="#7F1D1D"/>
-                    <Setter Property="Foreground" Value="#FFFFFF"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="BotonFilaCortar" TargetType="Button" BasedOn="{StaticResource BotonFilaAccion}">
-            <Setter Property="Background" Value="#B45309"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#92400E"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#92400E"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- Tarjeta de fila limpia para reemplazar el recuadro blanco vacío -->
-        <Style x:Key="TarjetaFilaLista" TargetType="Border">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#C4D6C8"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="10"/>
-            <Setter Property="Padding" Value="14,10"/>
-            <Setter Property="Margin" Value="0,0,0,7"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#EDF6F0"/>
-                    <Setter Property="BorderBrush" Value="#8FB39A"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- Encabezado de columnas de lista limpia -->
-        <Style x:Key="BarraEncabezadoLista" TargetType="Border">
-            <Setter Property="Background" Value="#C9DBD0"/>
-            <Setter Property="BorderBrush" Value="#B0C7B5"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="9"/>
-            <Setter Property="Padding" Value="14,9"/>
-            <Setter Property="Margin" Value="0,0,0,8"/>
-        </Style>
-
-        <Style x:Key="TextoColumnaHeader" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="Bold"/>
+        <!-- Chips de Filtro -->
+        <Style x:Key="ChipFiltro" TargetType="RadioButton">
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Background" Value="White"/>
             <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
-
-        <!-- Badge Saldo Proveedor -->
-        <Style x:Key="BadgeSaldoProvBorder" TargetType="Border">
-            <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="10,4"/>
-            <Setter Property="HorizontalAlignment" Value="Left"/>
-            <Setter Property="Background" Value="#D6F2E1"/>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding TieneSaldo}" Value="True">
-                    <Setter Property="Background" Value="#FDE6C4"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding SaldoAlto}" Value="True">
-                    <Setter Property="Background" Value="#FAD9D9"/>
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="BadgeSaldoProvText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#166D3B"/>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding TieneSaldo}" Value="True">
-                    <Setter Property="Foreground" Value="#9C4E00"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding SaldoAlto}" Value="True">
-                    <Setter Property="Foreground" Value="#A32B2B"/>
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- Badge Deuda Cliente -->
-        <Style x:Key="BadgeDeudaClienteBorder" TargetType="Border">
-            <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="10,4"/>
-            <Setter Property="HorizontalAlignment" Value="Left"/>
-            <Setter Property="Background" Value="#D6F2E1"/>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding TieneDeuda}" Value="True">
-                    <Setter Property="Background" Value="#FDE6C4"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Supera80Porciento}" Value="True">
-                    <Setter Property="Background" Value="#FAD9D9"/>
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="BadgeDeudaClienteText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#166D3B"/>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding TieneDeuda}" Value="True">
-                    <Setter Property="Foreground" Value="#9C4E00"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Supera80Porciento}" Value="True">
-                    <Setter Property="Foreground" Value="#A32B2B"/>
-                </DataTrigger>
-            </Style.Triggers>
+            <Setter Property="BorderBrush" Value="#B8CBBF"/>
+            <Setter Property="BorderThickness" Value="1.1"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#1D5B79"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
-    <Grid Margin="14">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="12"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-
-        <!-- ENCABEZADO SUPERIOR -->
-        <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="18,10">
-            <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <TextBlock Text="Proveedores, Clientes y Envases" FontSize="20" FontWeight="ExtraBold" Foreground="#143628"/>
-                    <TextBlock Text="Cuentas por pagar por ticket, cartera de fiado y control de envases por cliente"
-                               FontSize="12.5" Foreground="#4B6659" Margin="0,1,0,0"/>
-                </StackPanel>
-
-                <Border DockPanel.Dock="Left" Background="#DCE6DE" CornerRadius="10" Padding="4" Margin="24,0,0,0" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="BtnTabProveedores" Content="1. Proveedores" Style="{StaticResource BotonTabActivo}" Click="BtnTabProveedores_Click"/>
-                        <Button x:Name="BtnTabClientes" Content="2. Clientes (Fiado)" Style="{StaticResource BotonTabInactivo}" Margin="6,0,0,0" Click="BtnTabClientes_Click"/>
-                        <Button x:Name="BtnTabEnvases" Content="3. Control de Envases" Style="{StaticResource BotonTabInactivo}" Margin="6,0,0,0" Click="BtnTabEnvases_Click"/>
-                    </StackPanel>
-                </Border>
-
-                <Button DockPanel.Dock="Right" Content="Cerrar" Style="{StaticResource BotonSecundario}" VerticalAlignment="Center" Click="BtnCerrar_Click"/>
-            </DockPanel>
-        </Border>
-
-        <!-- ========================================================================= -->
-        <!-- PESTAÑA 1: 1. PROVEEDORES                                                 -->
-        <!-- ========================================================================= -->
-        <Grid x:Name="PanelPestanaProveedores" Grid.Row="2" Visibility="Visible">
+    <Grid>
+        <Grid Margin="16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="10"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="10"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <!-- A. Formulario Superior (SIN Saldo inicial pendiente) -->
-            <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="14">
-                <StackPanel>
-                    <DockPanel LastChildFill="False" Margin="0,0,0,10">
-                        <TextBlock x:Name="TxtTituloFormProv" DockPanel.Dock="Left" Text="Alta de Proveedor" Style="{StaticResource TituloTarjeta}"/>
-                        <TextBlock DockPanel.Dock="Right"
-                                   Text="El saldo pendiente se calcula automáticamente a partir de los tickets de compra pendientes."
-                                   FontSize="11.5" FontWeight="SemiBold" Foreground="#4B6659" VerticalAlignment="Center"/>
-                    </DockPanel>
-
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.5*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="1.3*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="1.05*"/>
-                            <ColumnDefinition Width="12"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="Empresa / Marca *:" Style="{StaticResource EtiquetaCampo}"/>
-                            <TextBox x:Name="TxtProvEmpresa" Style="{StaticResource CampoTexto}" Tag="Ej. Marinela, Coca-Cola"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="Contacto / Vendedor:" Style="{StaticResource EtiquetaCampo}"/>
-                            <TextBox x:Name="TxtProvNombre" Style="{StaticResource CampoTexto}" Tag="Ej. Lucía Sol"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="4">
-                            <TextBlock Text="Teléfono:" Style="{StaticResource EtiquetaCampo}"/>
-                            <TextBox x:Name="TxtProvTel" Style="{StaticResource CampoTexto}" MaxLength="15" Tag="10 dígitos"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Bottom">
-                            <Button x:Name="BtnGuardarProveedor" Content="Agregar Proveedor" Style="{StaticResource BotonVerde}"
-                                    Margin="0,0,8,0" Click="BtnGuardarProveedor_Click"/>
-                            <Button Content="Limpiar" Style="{StaticResource BotonSecundario}" Click="BtnLimpiarProveedor_Click"/>
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <!-- B. Listado Limpio con Filas Estilizadas + Filtro Activos / Dados de Baja -->
-            <Border Grid.Row="2" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="14">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="10"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <DockPanel Grid.Row="0" LastChildFill="False">
-                        <TextBox x:Name="TxtBuscarProveedor" DockPanel.Dock="Left" Width="320" Style="{StaticResource CampoTexto}"
-                                 Tag="Buscar por empresa, marca o contacto..."
-                                 TextChanged="TxtBuscarProveedor_TextChanged"/>
-
-                        <ComboBox x:Name="CboEstadoProv" DockPanel.Dock="Left" Width="210" Height="35" Margin="12,0,0,0"
-                                  FontSize="12.5" FontWeight="SemiBold" SelectedIndex="0"
-                                  SelectionChanged="FiltroProveedores_SelectionChanged">
-                            <ComboBoxItem Content="Activos"/>
-                            <ComboBoxItem Content="Dados de baja"/>
-                            <ComboBoxItem Content="Todos (Alta / Baja)"/>
-                        </ComboBox>
-
-                        <CheckBox x:Name="ChkSoloProvConSaldo" DockPanel.Dock="Left"
-                                  Content="Solo con saldo pendiente"
-                                  FontSize="12.5" FontWeight="SemiBold" Foreground="#143628"
-                                  VerticalAlignment="Center" Margin="14,0,0,0"
-                                  Checked="FiltroProveedores_Changed" Unchecked="FiltroProveedores_Changed"/>
-
-                        <TextBlock x:Name="TxtResumenProveedores" DockPanel.Dock="Right"
-                                   Text="0 proveedores • Por pagar: $0.00"
-                                   FontSize="13" FontWeight="Bold" Foreground="#164A63" VerticalAlignment="Center"/>
-                    </DockPanel>
-
-                    <!-- Encabezado de columnas -->
-                    <Border Grid.Row="2" Style="{StaticResource BarraEncabezadoLista}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.4*"/>
-                                <ColumnDefinition Width="1.15*"/>
-                                <ColumnDefinition Width="140"/>
-                                <ColumnDefinition Width="110"/>
-                                <ColumnDefinition Width="165"/>
-                                <ColumnDefinition Width="245"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Empresa" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="1" Text="Contacto" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="2" Text="Teléfono" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="3" Text="Estatus" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="4" Text="Saldo Pendiente ($)" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="5" Text="Acciones" Style="{StaticResource TextoColumnaHeader}"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Lista estilizada de tarjetas por fila (sin recuadro blanco vacío) -->
-                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
-                        <Grid>
-                            <ItemsControl x:Name="ListaProveedoresControl">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Style="{StaticResource TarjetaFilaLista}">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="1.4*"/>
-                                                    <ColumnDefinition Width="1.15*"/>
-                                                    <ColumnDefinition Width="140"/>
-                                                    <ColumnDefinition Width="110"/>
-                                                    <ColumnDefinition Width="165"/>
-                                                    <ColumnDefinition Width="245"/>
-                                                </Grid.ColumnDefinitions>
-
-                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Empresa}" FontSize="13.5" FontWeight="Bold" Foreground="#143628"/>
-                                                    <TextBlock Text="{Binding ResumenTicketsTexto}" FontSize="11.5" Foreground="#5B786A"/>
-                                                </StackPanel>
-
-                                                <TextBlock Grid.Column="1" Text="{Binding ContactoTexto}" FontSize="13" Foreground="#143628" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding TelefonoTexto}" FontSize="13" Foreground="#4B6659" VerticalAlignment="Center"/>
-
-                                                <Border Grid.Column="3" Background="{Binding FondoEstatus}" CornerRadius="7" Padding="9,3" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding TextoEstatus}" FontSize="11.5" FontWeight="Bold" Foreground="{Binding ColorEstatus}"/>
-                                                </Border>
-
-                                                <Border Grid.Column="4" Style="{StaticResource BadgeSaldoProvBorder}" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding SaldoPendiente, StringFormat=C2}" Style="{StaticResource BadgeSaldoProvText}"/>
-                                                </Border>
-
-                                                <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button Content="Editar" Style="{StaticResource BotonFilaAccion}" Margin="0,0,6,0"
-                                                            Click="BtnEditarProveedorFila_Click"/>
-                                                    <Button Content="Compras" Style="{StaticResource BotonFilaPrimario}" Margin="0,0,6,0"
-                                                            Click="BtnComprasProveedorFila_Click"/>
-                                                    <Button Content="{Binding TextoBotonAltaBaja}"
-                                                            Style="{StaticResource BotonFilaPeligro}"
-                                                            Click="BtnToggleBajaProveedorFila_Click"/>
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <TextBlock x:Name="TxtSinProveedores"
-                                       Visibility="Collapsed"
-                                       Text="No se encontraron proveedores con los filtros seleccionados."
-                                       FontSize="13" FontWeight="SemiBold" Foreground="#5B786A"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,28"/>
-                        </Grid>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-
-            <!-- C. Panel Inferior Condicional — Oculto por defecto; se muestra al elegir un ticket en "Compras" -->
-            <Border x:Name="PanelAbonoProveedor" Grid.Row="4" Visibility="Collapsed"
-                    Background="#F1F5F1" BorderBrush="#1D5B79" BorderThickness="1.4" CornerRadius="14" Padding="14">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="10"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <DockPanel Grid.Row="0" LastChildFill="False">
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Proveedor: " FontSize="13" Foreground="#4B6659"/>
-                            <TextBlock x:Name="TxtProvSeleccionadoNombre" Text="" FontSize="13.5" FontWeight="Bold" Foreground="#143628"/>
-                            <Border Background="#FDE6C4" BorderBrush="#E5B978" BorderThickness="1" CornerRadius="7" Padding="9,3" Margin="12,0,0,0">
-                                <TextBlock x:Name="TxtTicketProvSeleccionado" Text="Ticket: ---" FontSize="12" FontWeight="Bold" Foreground="#9C4E00"/>
-                            </Border>
-                        </StackPanel>
-
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Background="#DCEBF3" BorderBrush="#9CC2D6" BorderThickness="1" CornerRadius="8" Padding="10,4" Margin="0,0,8,0">
-                                <TextBlock x:Name="TxtImpactoCajaProv" Text="Efectivo disponible en caja: $0.00"
-                                           FontSize="12" FontWeight="Bold" Foreground="#164A63"/>
-                            </Border>
-                            <Button Content="✕" Width="28" Height="28" ToolTip="Ocultar panel de pago"
-                                    Style="{StaticResource BotonFilaAccion}" Click="BtnCerrarPanelAbonoProv_Click"/>
-                        </StackPanel>
-                    </DockPanel>
-
-                    <Grid Grid.Row="2">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="165"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="195"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="12"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="Monto a abonar ($) *:" Style="{StaticResource EtiquetaCampo}"/>
-                            <TextBox x:Name="TxtAbonoProv" Style="{StaticResource CampoTexto}" Tag="0.00"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="Método de pago *:" Style="{StaticResource EtiquetaCampo}"/>
-                            <ComboBox x:Name="CboMetodoAbonoProv" Height="35" FontSize="13" SelectedIndex="0"
-                                      SelectionChanged="CboMetodoAbonoProv_SelectionChanged">
-                                <ComboBoxItem Content="Efectivo de caja"/>
-                                <ComboBoxItem Content="Dinero externo"/>
-                                <ComboBoxItem Content="Transferencia"/>
-                            </ComboBox>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="4">
-                            <TextBlock x:Name="LblNotaAbonoProv" Text="Nota / Referencia (opcional):" Style="{StaticResource EtiquetaCampo}"/>
-                            <TextBox x:Name="TxtNotaAbonoProv" Style="{StaticResource CampoTexto}" Tag="Ej. Pago de nota #108, recibo firmado..."/>
-                        </StackPanel>
-
-                        <Button x:Name="BtnRegistrarAbonoProv" Grid.Column="6" Content="Liquidar / Abonar Ticket"
-                                Style="{StaticResource BotonVerde}" VerticalAlignment="Bottom"
-                                Click="BtnAbonoProveedor_Click"/>
-                    </Grid>
-                </Grid>
-            </Border>
-        </Grid>
-
-        <!-- ========================================================================= -->
-        <!-- PESTAÑA 2: 2. CLIENTES (FIADO)                                            -->
-        <!-- ========================================================================= -->
-        <Grid x:Name="PanelPestanaClientes" Grid.Row="2" Visibility="Collapsed">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="10"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="10"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <!-- Formulario Superior — Alta y Edición (con Admin al editar) -->
-            <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="14">
-                <StackPanel>
-                    <TextBlock x:Name="TxtTituloFormCliente" Text="Alta de Cliente a Crédito" Style="{StaticResource TituloTarjeta}" Margin="0,0,0,10"/>
-
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.4*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="1.35*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="0.85*"/>
-                            <ColumnDefinition Width="12"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="Nombre completo del cliente *:" Style="{StaticResource EtiquetaCampo}"/>
-                            <TextBox x:Name="TxtCliNombre" Style="{StaticResource CampoTexto}" Tag="Ej. María Elena López"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="Teléfono / Referencia:" Style="{StaticResource EtiquetaCampo}"/>
-                            <TextBox x:Name="TxtCliTel" Style="{StaticResource CampoTexto}" Tag="Ej. 9611234567 - Calle Central"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="4">
-                            <TextBlock Text="Límite de crédito ($):" Style="{StaticResource EtiquetaCampo}"/>
-                            <TextBox x:Name="TxtCliLimite" Style="{StaticResource CampoTexto}" Text="500.00" Tag="500.00"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Bottom">
-                            <Button x:Name="BtnGuardarCliente" Content="Agregar Cliente" Style="{StaticResource BotonVerde}"
-                                    Margin="0,0,8,0" Click="BtnGuardarCliente_Click"/>
-                            <Button Content="Limpiar" Style="{StaticResource BotonSecundario}" Click="BtnLimpiarCliente_Click"/>
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <!-- Listado Limpio con Filas Estilizadas + Alta / Baja -->
-            <Border Grid.Row="2" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="14">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="10"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <DockPanel Grid.Row="0" LastChildFill="False">
-                        <TextBox x:Name="TxtBuscarCliente" DockPanel.Dock="Left" Width="320" Style="{StaticResource CampoTexto}"
-                                 Tag="Buscar cliente por nombre, teléfono o referencia..."
-                                 TextChanged="TxtBuscarCliente_TextChanged"/>
-
-                        <ComboBox x:Name="CboEstadoClientes" DockPanel.Dock="Left" Width="210" Height="35" Margin="12,0,0,0"
-                                  FontSize="12.5" FontWeight="SemiBold" SelectedIndex="0"
-                                  SelectionChanged="FiltroClientes_SelectionChanged">
-                            <ComboBoxItem Content="Activos"/>
-                            <ComboBoxItem Content="Dados de baja"/>
-                            <ComboBoxItem Content="Todos (Alta / Baja)"/>
-                        </ComboBox>
-
-                        <CheckBox x:Name="ChkSoloClientesDeuda" DockPanel.Dock="Left"
-                                  Content="Solo clientes con deuda"
-                                  FontSize="12.5" FontWeight="SemiBold" Foreground="#143628"
-                                  VerticalAlignment="Center" Margin="14,0,0,0"
-                                  Checked="FiltroClientes_Changed" Unchecked="FiltroClientes_Changed"/>
-
-                        <TextBlock x:Name="TxtResumenClientes" DockPanel.Dock="Right"
-                                   Text="0 clientes • Cartera total: $0.00"
-                                   FontSize="13" FontWeight="Bold" Foreground="#164A63" VerticalAlignment="Center"/>
-                    </DockPanel>
-
-                    <Border Grid.Row="2" Style="{StaticResource BarraEncabezadoLista}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.35*"/>
-                                <ColumnDefinition Width="1.1*"/>
-                                <ColumnDefinition Width="125"/>
-                                <ColumnDefinition Width="145"/>
-                                <ColumnDefinition Width="135"/>
-                                <ColumnDefinition Width="95"/>
-                                <ColumnDefinition Width="280"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Cliente" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="1" Text="Teléfono" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="2" Text="Límite ($)" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="3" Text="Deuda Actual ($)" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="4" Text="Disponible ($)" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="5" Text="Estatus" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="6" Text="Acciones" Style="{StaticResource TextoColumnaHeader}"/>
-                        </Grid>
-                    </Border>
-
-                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
-                        <Grid>
-                            <ItemsControl x:Name="ListaClientesControl">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Style="{StaticResource TarjetaFilaLista}">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="1.35*"/>
-                                                    <ColumnDefinition Width="1.1*"/>
-                                                    <ColumnDefinition Width="125"/>
-                                                    <ColumnDefinition Width="145"/>
-                                                    <ColumnDefinition Width="135"/>
-                                                    <ColumnDefinition Width="95"/>
-                                                    <ColumnDefinition Width="280"/>
-                                                </Grid.ColumnDefinitions>
-
-                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Nombre}" FontSize="13.5" FontWeight="Bold" Foreground="#143628"/>
-                                                    <TextBlock Text="{Binding ResumenTicketsPendientesTexto}" FontSize="11.5" Foreground="#5B786A"/>
-                                                </StackPanel>
-
-                                                <TextBlock Grid.Column="1" Text="{Binding TelefonoTexto}" FontSize="13" Foreground="#4B6659" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding LimiteCredito, StringFormat=C2}" FontSize="13" Foreground="#143628" VerticalAlignment="Center"/>
-
-                                                <Border Grid.Column="3" Style="{StaticResource BadgeDeudaClienteBorder}" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding SaldoActual, StringFormat=C2}" Style="{StaticResource BadgeDeudaClienteText}"/>
-                                                </Border>
-
-                                                <TextBlock Grid.Column="4" Text="{Binding CreditoDisponible, StringFormat=C2}" FontSize="13" FontWeight="Bold" Foreground="#1E4D3B" VerticalAlignment="Center"/>
-
-                                                <Border Grid.Column="5" Background="{Binding FondoEstatus}" CornerRadius="7" Padding="8,3" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding TextoEstatus}" FontSize="11.5" FontWeight="Bold" Foreground="{Binding ColorEstatus}"/>
-                                                </Border>
-
-                                                <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button Content="Abonar" Style="{StaticResource BotonFilaVerde}" Margin="0,0,6,0"
-                                                            Click="BtnAbrirAbonoClienteFila_Click"/>
-                                                    <Button Content="Editar" Style="{StaticResource BotonFilaAccion}" Margin="0,0,6,0"
-                                                            Click="BtnEditarClienteFila_Click"/>
-                                                    <Button Content="Cuenta" Style="{StaticResource BotonFilaPrimario}" Margin="0,0,6,0"
-                                                            Click="BtnEstadoCuentaClienteFila_Click"/>
-                                                    <Button Content="{Binding TextoBotonAltaBaja}" Style="{StaticResource BotonFilaPeligro}"
-                                                            Click="BtnToggleBajaClienteFila_Click"/>
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <TextBlock x:Name="TxtSinClientes"
-                                       Visibility="Collapsed"
-                                       Text="No se encontraron clientes con los filtros seleccionados."
-                                       FontSize="13" FontWeight="SemiBold" Foreground="#5B786A"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,28"/>
-                        </Grid>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-
-            <!-- Panel Inferior Condicional de Abonos por Ticket — Oculto por defecto -->
-            <Border x:Name="PanelAbonoCliente" Grid.Row="4" Visibility="Collapsed"
-                    Background="#F1F5F1" BorderBrush="#1E4D3B" BorderThickness="1.4" CornerRadius="14" Padding="14">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="10"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <DockPanel Grid.Row="0" LastChildFill="False">
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Abono a cliente: " FontSize="13" Foreground="#4B6659"/>
-                            <TextBlock x:Name="TxtCliSeleccionadoNombre" Text="" FontSize="13.5" FontWeight="Bold" Foreground="#143628"/>
-                        </StackPanel>
-
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Background="#FDE6C4" BorderBrush="#E5B978" BorderThickness="1" CornerRadius="8" Padding="10,4" Margin="0,0,8,0">
-                                <TextBlock x:Name="TxtSaldoTicketClienteInfo" Text="Saldo del ticket: $0.00"
-                                           FontSize="12.5" FontWeight="Bold" Foreground="#9C4E00"/>
-                            </Border>
-                            <Button Content="✕" Width="28" Height="28" ToolTip="Ocultar panel de abono"
-                                    Style="{StaticResource BotonFilaAccion}" Click="BtnCerrarPanelAbonoCliente_Click"/>
-                        </StackPanel>
-                    </DockPanel>
-
-                    <Grid Grid.Row="2">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.5*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="165"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="175"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="1.1*"/>
-                            <ColumnDefinition Width="12"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="Ticket pendiente seleccionado *:" Style="{StaticResource EtiquetaCampo}"/>
-                            <ComboBox x:Name="CboTicketClienteAbono" Height="35" FontSize="12.5" FontWeight="SemiBold"
-                                      DisplayMemberPath="TextoSelector"
-                                      SelectionChanged="CboTicketClienteAbono_SelectionChanged"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="Cuánto va a abonar ($) *:" Style="{StaticResource EtiquetaCampo}"/>
-                            <TextBox x:Name="TxtMontoAbonoCliente" Style="{StaticResource CampoTexto}" Tag="0.00"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="4">
-                            <TextBlock Text="Método de abono *:" Style="{StaticResource EtiquetaCampo}"/>
-                            <ComboBox x:Name="CboMetodoAbonoCliente" Height="35" FontSize="13" SelectedIndex="0">
-                                <ComboBoxItem Content="Efectivo"/>
-                                <ComboBoxItem Content="Transferencia"/>
-                            </ComboBox>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="6">
-                            <TextBlock Text="Nota / Referencia (opcional):" Style="{StaticResource EtiquetaCampo}"/>
-                            <TextBox x:Name="TxtNotaAbonoCliente" Style="{StaticResource CampoTexto}" Tag="Ej. Abono en caja..."/>
-                        </StackPanel>
-
-                        <Button Grid.Column="8" Content="Registrar Abono"
-                                Style="{StaticResource BotonVerde}" VerticalAlignment="Bottom"
-                                Click="BtnConfirmarAbonoCliente_Click"/>
-                    </Grid>
-                </Grid>
-            </Border>
-        </Grid>
-
-        <!-- ========================================================================= -->
-        <!-- PESTAÑA 3: 3. CONTROL DE ENVASES (DEUDAS POR CLIENTE Y ACCIÓN "CORTAR")   -->
-        <!-- ========================================================================= -->
-        <Grid x:Name="PanelPestanaEnvases" Grid.Row="2" Visibility="Collapsed">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="10"/>
+                <RowDefinition Height="12"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Panel Superior — Filtro, Alta Manual Opcional de Deuda y KPIs -->
-            <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="14">
+            <!-- BARRA SUPERIOR DE NAVEGACIÓN -->
+            <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B8CBBF" BorderThickness="1.3" CornerRadius="14" Padding="18,12">
                 <DockPanel LastChildFill="False">
-                    <StackPanel DockPanel.Dock="Left" Width="430">
-                        <TextBlock Text="Buscar cliente o envase debido:" Style="{StaticResource EtiquetaCampo}"/>
-                        <TextBox x:Name="TxtBuscarEnvase" Style="{StaticResource CampoTexto}"
-                                 Tag="Buscar por nombre de cliente, envase o descripción..."
-                                 TextChanged="TxtBuscarEnvase_TextChanged"/>
+                    <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                        <TextBlock Text="Cuentas por Pagar, Fiados y Control de Envases" FontSize="19" FontWeight="ExtraBold" Foreground="#143628"/>
+                        <TextBlock Text="Gestión unificada con autorización de Administrador y trazabilidad por ticket" FontSize="12" Foreground="#1D5B79" Margin="0,2,0,0"/>
                     </StackPanel>
 
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
-                        <Border Background="#FDE6C4" BorderBrush="#E5B978" BorderThickness="1" CornerRadius="10" Padding="14,7" Margin="0,0,10,0">
-                            <StackPanel>
-                                <TextBlock Text="Total Envases Debidos" FontSize="11.5" FontWeight="SemiBold" Foreground="#9C4E00"/>
-                                <TextBlock x:Name="TxtTotalVaciosTienda" Text="0 pzas" FontSize="16" FontWeight="ExtraBold" Foreground="#9C4E00"/>
-                            </StackPanel>
-                        </Border>
-
-                        <Border Background="#DCEBF3" BorderBrush="#9CC2D6" BorderThickness="1" CornerRadius="10" Padding="14,7">
-                            <StackPanel>
-                                <TextBlock Text="Valor Acumulado en Depósitos ($)" FontSize="11.5" FontWeight="SemiBold" Foreground="#164A63"/>
-                                <TextBlock x:Name="TxtValorTotalDepositos" Text="$0.00" FontSize="16" FontWeight="ExtraBold" Foreground="#164A63"/>
-                            </StackPanel>
-                        </Border>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnTabProveedores" Content="Proveedores" Style="{StaticResource BotonTabActivo}" Click="BtnTabProveedores_Click" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnTabClientes" Content="Clientes (Fiados)" Style="{StaticResource BotonTabInactivo}" Click="BtnTabClientes_Click" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnTabEnvases" Content="Control de Envases" Style="{StaticResource BotonTabInactivo}" Click="BtnTabEnvases_Click" Margin="0,0,14,0"/>
+                        <Button Content="Cerrar" Style="{StaticResource BotonRojoCancelar}" Click="BtnCerrar_Click"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
 
-            <!-- Listado Limpio de Clientes con Deuda de Envases -->
-            <Border Grid.Row="2" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="14">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
+            <!-- ===================================================================== -->
+            <!-- PESTAÑA 1: PROVEEDORES                                                -->
+            <!-- ===================================================================== -->
+            <Grid x:Name="PanelPestanaProveedores" Grid.Row="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
 
-                    <!-- Columnas exactas solicitadas -->
-                    <Border Grid.Row="0" Style="{StaticResource BarraEncabezadoLista}">
+                <!-- Barra de Búsqueda, Filtros y Botón Alta -->
+                <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B8CBBF" BorderThickness="1.2" CornerRadius="12" Padding="14">
+                    <StackPanel>
+                        <DockPanel LastChildFill="False">
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBox x:Name="TxtBuscarProveedor" Width="270" Style="{StaticResource CampoTexto}"
+                                         ToolTip="Buscar por empresa, contacto, giro o teléfono" TextChanged="TxtBuscarProveedor_TextChanged" Margin="0,0,10,0"/>
+                                <ComboBox x:Name="CboEstadoProv" Width="155" Height="38" SelectedIndex="0" SelectionChanged="FiltroProveedores_SelectionChanged" Margin="0,0,10,0">
+                                    <ComboBoxItem Content="Activos"/>
+                                    <ComboBoxItem Content="Baja"/>
+                                    <ComboBoxItem Content="Todos (Alta / Baja)"/>
+                                </ComboBox>
+                                <CheckBox x:Name="ChkSoloProvConSaldo" Content="Solo con saldo pendiente" VerticalAlignment="Center"
+                                          FontWeight="SemiBold" Foreground="#143628" Checked="FiltroProveedores_Changed" Unchecked="FiltroProveedores_Changed"/>
+                            </StackPanel>
+
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtResumenProveedores" Text="0 proveedores" FontSize="12.5" FontWeight="Bold"
+                                           Foreground="#1D5B79" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <Button Content="+ Agregar Proveedor" Style="{StaticResource BotonVerde}" Click="BtnAbrirAltaProveedor_Click"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- Chips de Días de Visita y Plazos -->
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <TextBlock Text="Visita / Filtro:" FontSize="12" FontWeight="Bold" Foreground="#143628" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <RadioButton Content="Todos" Tag="TODOS" IsChecked="True" Style="{StaticResource ChipFiltro}" Checked="ChipFiltroVisita_Checked"/>
+                            <RadioButton Content="Lun" Tag="LUN" Style="{StaticResource ChipFiltro}" Checked="ChipFiltroVisita_Checked"/>
+                            <RadioButton Content="Mar" Tag="MAR" Style="{StaticResource ChipFiltro}" Checked="ChipFiltroVisita_Checked"/>
+                            <RadioButton Content="Mié" Tag="MIE" Style="{StaticResource ChipFiltro}" Checked="ChipFiltroVisita_Checked"/>
+                            <RadioButton Content="Jue" Tag="JUE" Style="{StaticResource ChipFiltro}" Checked="ChipFiltroVisita_Checked"/>
+                            <RadioButton Content="Vie" Tag="VIE" Style="{StaticResource ChipFiltro}" Checked="ChipFiltroVisita_Checked"/>
+                            <RadioButton Content="Sáb" Tag="SAB" Style="{StaticResource ChipFiltro}" Checked="ChipFiltroVisita_Checked"/>
+                            <RadioButton Content="Dom" Tag="DOM" Style="{StaticResource ChipFiltro}" Checked="ChipFiltroVisita_Checked"/>
+                            <RadioButton Content="Con Plazos / Crédito" Tag="CON_PLAZO" Style="{StaticResource ChipFiltro}" Checked="ChipFiltroVisita_Checked"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Formulario Oculto de Alta / Edición de Proveedor (Espaciado Amplio) -->
+                <Border x:Name="PanelFormularioProveedor" Grid.Row="2" Visibility="Collapsed" Background="White"
+                        BorderBrush="#1D5B79" BorderThickness="1.6" CornerRadius="12" Padding="20">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,14">
+                            <TextBlock x:Name="TxtTituloFormProv" Text="Alta de Proveedor" FontSize="16.5" FontWeight="ExtraBold" Foreground="#143628"/>
+                            <TextBlock Text="Autorizado por Administrador" FontSize="11.5" FontWeight="Bold" Foreground="#1D5B79" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </DockPanel>
+
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.25*"/>
-                                <ColumnDefinition Width="1.25*"/>
-                                <ColumnDefinition Width="1.35*"/>
-                                <ColumnDefinition Width="140"/>
-                                <ColumnDefinition Width="170"/>
-                                <ColumnDefinition Width="150"/>
-                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="1.2*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="1.1*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="0.9*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="0.9*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="0.85*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Envase / Cartón" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="1" Text="Cliente" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="2" Text="Descripción" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="3" Text="Precio Depósito ($)" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="4" Text="Cantidad / Vacíos debidos" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="5" Text="Valor Acumulado ($)" Style="{StaticResource TextoColumnaHeader}"/>
-                            <TextBlock Grid.Column="6" Text="Acción" Style="{StaticResource TextoColumnaHeader}"/>
-                        </Grid>
-                    </Border>
 
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Empresa / Marca *:" FontSize="12" FontWeight="Bold" Foreground="#143628" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtProvEmpresa" Style="{StaticResource CampoTexto}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Nombre del Contacto / Preventa:" FontSize="12" FontWeight="Bold" Foreground="#143628" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtProvNombre" Style="{StaticResource CampoTexto}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Giro / Categoría:" FontSize="12" FontWeight="Bold" Foreground="#143628" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtProvGiro" Style="{StaticResource CampoTexto}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="6">
+                                <TextBlock Text="Teléfono:" FontSize="12" FontWeight="Bold" Foreground="#143628" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtProvTel" Style="{StaticResource CampoTexto}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="8">
+                                <TextBlock Text="Plazos / Días Crédito *:" FontSize="12" FontWeight="Bold" Foreground="#9C4E00" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtProvPlazoDias" Text="0" Style="{StaticResource CampoTextoNaranja}"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <DockPanel Margin="0,16,0,0" LastChildFill="False">
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Días de visita / entrega:" FontSize="12.5" FontWeight="Bold" Foreground="#143628" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <ToggleButton x:Name="TglDiaLun" Content="Lun" Style="{StaticResource BadgeDiaAzul}"/>
+                                <ToggleButton x:Name="TglDiaMar" Content="Mar" Style="{StaticResource BadgeDiaAzul}"/>
+                                <ToggleButton x:Name="TglDiaMie" Content="Mié" Style="{StaticResource BadgeDiaAzul}"/>
+                                <ToggleButton x:Name="TglDiaJue" Content="Jue" Style="{StaticResource BadgeDiaAzul}"/>
+                                <ToggleButton x:Name="TglDiaVie" Content="Vie" Style="{StaticResource BadgeDiaAzul}"/>
+                                <ToggleButton x:Name="TglDiaSab" Content="Sáb" Style="{StaticResource BadgeDiaAzul}"/>
+                                <ToggleButton x:Name="TglDiaDom" Content="Dom" Style="{StaticResource BadgeDiaAzul}"/>
+                            </StackPanel>
+
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Cancelar / Ocultar" Style="{StaticResource BotonRojoCancelar}" Click="BtnCancelarFormProveedor_Click" Margin="0,0,10,0"/>
+                                <Button x:Name="BtnGuardarProveedor" Content="Guardar Proveedor" Style="{StaticResource BotonVerde}" Click="BtnGuardarProveedor_Click"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Lista Unificada de Proveedores (Estilo Clientes Fiados) -->
+                <Border Grid.Row="4" Background="#F1F5F1" BorderBrush="#B8CBBF" BorderThickness="1.2" CornerRadius="12" Padding="12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Background="#C9DBD0" CornerRadius="8" Padding="16,9">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.5*"/>
+                                    <ColumnDefinition Width="1.1*"/>
+                                    <ColumnDefinition Width="1.15*"/>
+                                    <ColumnDefinition Width="0.85*"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                    <ColumnDefinition Width="320"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Empresa y Contacto" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="1" Text="Giro y Teléfono" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="2" Text="Días de Visita / Crédito" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="3" Text="Estatus" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="4" Text="Saldo Pendiente" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="5" Text="Acciones" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                            </Grid>
+                        </Border>
+
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <ItemsControl x:Name="ListaProveedoresControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="White" BorderBrush="{Binding BordeTarjetaColor}" BorderThickness="{Binding GrosorBordeTarjeta}"
+                                                    CornerRadius="10" Padding="16,11" Margin="0,0,0,8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.5*"/>
+                                                        <ColumnDefinition Width="1.1*"/>
+                                                        <ColumnDefinition Width="1.15*"/>
+                                                        <ColumnDefinition Width="0.85*"/>
+                                                        <ColumnDefinition Width="0.9*"/>
+                                                        <ColumnDefinition Width="320"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                        <TextBlock Text="{Binding Empresa}" FontSize="14" FontWeight="ExtraBold" Foreground="#143628"/>
+                                                        <TextBlock Text="{Binding ContactoTexto}" FontSize="12" FontWeight="SemiBold" Foreground="#1D5B79" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                        <Border Background="#DCEBF3" CornerRadius="6" Padding="8,2.5" HorizontalAlignment="Left">
+                                                            <TextBlock Text="{Binding GiroTexto}" FontSize="11.5" FontWeight="Bold" Foreground="#1D5B79"/>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding TelefonoTexto}" FontSize="12" Foreground="#4A665A" Margin="0,3,0,0"/>
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                        <Border Background="{Binding BadgeVisitaFondo}" CornerRadius="6" Padding="8,2.5" HorizontalAlignment="Left">
+                                                            <TextBlock Text="{Binding DiasVisitaTexto}" FontSize="11.5" FontWeight="Bold" Foreground="{Binding BadgeVisitaTextoColor}"/>
+                                                        </Border>
+                                                        <Border Background="{Binding BadgePlazoFondo}" CornerRadius="6" Padding="8,2" HorizontalAlignment="Left" Margin="0,3,0,0">
+                                                            <TextBlock Text="{Binding PlazoCreditoTexto}" FontSize="11" FontWeight="Bold" Foreground="{Binding BadgePlazoTextoColor}"/>
+                                                        </Border>
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                                                        <Border Background="{Binding FondoEstatus}" CornerRadius="7" Padding="10,3.5" HorizontalAlignment="Left">
+                                                            <TextBlock Text="{Binding TextoEstatus}" FontSize="11.5" FontWeight="Bold" Foreground="{Binding ColorEstatus}"/>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding ResumenTicketsTexto}" FontSize="11" Foreground="#5A776B" Margin="0,3,0,0"/>
+                                                    </StackPanel>
+
+                                                    <TextBlock Grid.Column="4" Text="{Binding SaldoPendiente, StringFormat=C2}" FontSize="14.5" FontWeight="ExtraBold"
+                                                               Foreground="#143628" VerticalAlignment="Center"/>
+
+                                                    <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Content="Compras" Style="{StaticResource BotonVerde}" Height="30" Padding="12,0" FontSize="12"
+                                                                Click="BtnComprasProveedorFila_Click" Margin="0,0,6,0"/>
+                                                        <Button Content="Plazos" Style="{StaticResource BotonAmbar}" Height="30" Padding="12,0" FontSize="12"
+                                                                Click="BtnPlazosProveedorFila_Click" Margin="0,0,6,0"/>
+                                                        <Button Content="Editar" Style="{StaticResource BotonFilaMini}" Click="BtnEditarProveedorFila_Click" Margin="0,0,6,0"/>
+                                                        <Button Content="{Binding TextoBotonAltaBaja}" Style="{StaticResource BotonFilaMini}" Click="BtnToggleBajaProveedorFila_Click"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock x:Name="TxtSinProveedores" Text="No se encontraron proveedores con los filtros seleccionados."
+                                           Visibility="Collapsed" FontSize="14" FontWeight="SemiBold" Foreground="#5A776B"
+                                           HorizontalAlignment="Center" Margin="0,36,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ===================================================================== -->
+            <!-- PESTAÑA 2: CLIENTES (FIADOS) + LAPSO PERDIDO + WHATSAPP               -->
+            <!-- ===================================================================== -->
+            <Grid x:Name="PanelPestanaClientes" Grid.Row="2" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Barra Búsqueda, Filtros, Lapso Perdido y Alta Cliente -->
+                <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B8CBBF" BorderThickness="1.2" CornerRadius="12" Padding="14">
+                    <StackPanel>
+                        <DockPanel LastChildFill="False">
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBox x:Name="TxtBuscarCliente" Width="265" Style="{StaticResource CampoTexto}"
+                                         TextChanged="TxtBuscarCliente_TextChanged" Margin="0,0,10,0"/>
+                                <ComboBox x:Name="CboEstadoClientes" Width="155" Height="38" SelectedIndex="0" SelectionChanged="FiltroClientes_SelectionChanged" Margin="0,0,10,0">
+                                    <ComboBoxItem Content="Activos"/>
+                                    <ComboBoxItem Content="Baja"/>
+                                    <ComboBoxItem Content="Todos (Alta / Baja)"/>
+                                </ComboBox>
+                                <CheckBox x:Name="ChkSoloClientesDeuda" Content="Solo con deuda" VerticalAlignment="Center"
+                                          FontWeight="SemiBold" Foreground="#143628" Checked="FiltroClientes_Changed" Unchecked="FiltroClientes_Changed"/>
+                            </StackPanel>
+
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtResumenClientes" Text="0 clientes" FontSize="12.5" FontWeight="Bold"
+                                           Foreground="#1D5B79" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <Button Content="Lapso Perdido" Style="{StaticResource BotonAmbar}" Click="BtnAbrirLapsoPerdido_Click" Margin="0,0,8,0"/>
+                                <Button Content="+ Agregar Cliente" Style="{StaticResource BotonVerde}" Click="BtnAbrirAltaCliente_Click"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <TextBlock Text="Vista rápida:" FontSize="12" FontWeight="Bold" Foreground="#143628" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <RadioButton Content="Todos los Clientes" Tag="TODOS" IsChecked="True" Style="{StaticResource ChipFiltro}" Checked="ChipFiltroClientes_Checked"/>
+                            <RadioButton Content="En Lapso Perdido (Vencidos)" Tag="LAPSO_PERDIDO" Style="{StaticResource ChipFiltro}" Checked="ChipFiltroClientes_Checked"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Formulario Oculto de Alta / Edición de Cliente (Mismo Diseño Espaciado) -->
+                <Border x:Name="PanelFormularioCliente" Grid.Row="2" Visibility="Collapsed" Background="White"
+                        BorderBrush="#1D5B79" BorderThickness="1.6" CornerRadius="12" Padding="20">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,14">
+                            <TextBlock x:Name="TxtTituloFormCliente" Text="Alta de Cliente a Crédito" FontSize="16.5" FontWeight="ExtraBold" Foreground="#143628"/>
+                            <TextBlock Text="Autorizado por Administrador" FontSize="11.5" FontWeight="Bold" Foreground="#1D5B79" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </DockPanel>
+
                         <Grid>
-                            <ItemsControl x:Name="ListaDeudasEnvasesControl">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Style="{StaticResource TarjetaFilaLista}">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="1.25*"/>
-                                                    <ColumnDefinition Width="1.25*"/>
-                                                    <ColumnDefinition Width="1.35*"/>
-                                                    <ColumnDefinition Width="140"/>
-                                                    <ColumnDefinition Width="170"/>
-                                                    <ColumnDefinition Width="150"/>
-                                                    <ColumnDefinition Width="110"/>
-                                                </Grid.ColumnDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.4*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="1*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="0.9*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="0.9*"/>
+                            </Grid.ColumnDefinitions>
 
-                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding EnvaseNombre}" FontSize="13.5" FontWeight="Bold" Foreground="#143628"/>
-                                                    <TextBlock Text="{Binding FechaFolioTexto}" FontSize="11" Foreground="#5B786A"/>
-                                                </StackPanel>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Nombre Completo del Cliente *:" FontSize="12" FontWeight="Bold" Foreground="#143628" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtCliNombre" Style="{StaticResource CampoTexto}"/>
+                            </StackPanel>
 
-                                                <TextBlock Grid.Column="1" Text="{Binding ClienteNombre}" FontSize="13.5" FontWeight="Bold" Foreground="#164A63" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding Descripcion}" FontSize="12.5" Foreground="#4B6659" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="3" Text="{Binding PrecioDeposito, StringFormat=C2}" FontSize="13" Foreground="#143628" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Teléfono / WhatsApp (10 dígitos):" FontSize="12" FontWeight="Bold" Foreground="#143628" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtCliTel" Style="{StaticResource CampoTexto}"/>
+                            </StackPanel>
 
-                                                <Border Grid.Column="4" Background="#FDE6C4" BorderBrush="#E5B978" BorderThickness="1" CornerRadius="8" Padding="10,4" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding CantidadDebidaTexto}" FontSize="12.5" FontWeight="Bold" Foreground="#9C4E00"/>
-                                                </Border>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Límite de Crédito ($) *:" FontSize="12" FontWeight="Bold" Foreground="#9C4E00" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtCliLimite" Text="500.00" Style="{StaticResource CampoTextoNaranja}"/>
+                            </StackPanel>
 
-                                                <TextBlock Grid.Column="5" Text="{Binding ValorAcumulado, StringFormat=C2}" FontSize="13.5" FontWeight="ExtraBold" Foreground="#A32B2B" VerticalAlignment="Center"/>
-
-                                                <Button Grid.Column="6" Content="Cortar" Style="{StaticResource BotonFilaCortar}"
-                                                        HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                        Click="BtnCortarEnvaseFila_Click"/>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <TextBlock x:Name="TxtSinEnvasesDebidos"
-                                       Visibility="Collapsed"
-                                       Text="No hay clientes con envases retornables pendientes por devolver."
-                                       FontSize="13" FontWeight="SemiBold" Foreground="#5B786A"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,32"/>
+                            <StackPanel Grid.Column="6">
+                                <TextBlock Text="Días Plazo / Lapso *:" FontSize="12" FontWeight="Bold" Foreground="#9C4E00" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtCliPlazoDias" Text="15" Style="{StaticResource CampoTextoNaranja}"/>
+                            </StackPanel>
                         </Grid>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                            <Button Content="Cancelar / Ocultar" Style="{StaticResource BotonRojoCancelar}" Click="BtnCancelarFormCliente_Click" Margin="0,0,10,0"/>
+                            <Button x:Name="BtnGuardarCliente" Content="Guardar Cliente" Style="{StaticResource BotonVerde}" Click="BtnGuardarCliente_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Lista Unificada de Clientes (Fiados) -->
+                <Border Grid.Row="4" Background="#F1F5F1" BorderBrush="#B8CBBF" BorderThickness="1.2" CornerRadius="12" Padding="12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Background="#C9DBD0" CornerRadius="8" Padding="16,9">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.45*"/>
+                                    <ColumnDefinition Width="1*"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                    <ColumnDefinition Width="0.95*"/>
+                                    <ColumnDefinition Width="385"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Cliente y Tickets" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="1" Text="Teléfono / WhatsApp" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="2" Text="Estatus / Atraso" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="3" Text="Límite Crédito" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="4" Text="Saldo Adeudado" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="5" Text="Acciones" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                            </Grid>
+                        </Border>
+
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <ItemsControl x:Name="ListaClientesControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="White" BorderBrush="{Binding BordeTarjetaColor}" BorderThickness="{Binding GrosorBordeTarjeta}"
+                                                    CornerRadius="10" Padding="16,11" Margin="0,0,0,8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.45*"/>
+                                                        <ColumnDefinition Width="1*"/>
+                                                        <ColumnDefinition Width="0.9*"/>
+                                                        <ColumnDefinition Width="0.9*"/>
+                                                        <ColumnDefinition Width="0.95*"/>
+                                                        <ColumnDefinition Width="385"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                        <TextBlock Text="{Binding Nombre}" FontSize="14" FontWeight="ExtraBold" Foreground="#143628"/>
+                                                        <TextBlock Text="{Binding ResumenTicketsPendientesTexto}" FontSize="11.5" FontWeight="SemiBold" Foreground="#1D5B79" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+
+                                                    <TextBlock Grid.Column="1" Text="{Binding TelefonoTexto}" FontSize="12.5" Foreground="#4A665A" VerticalAlignment="Center"/>
+
+                                                    <Border Grid.Column="2" Background="{Binding FondoEstatus}" CornerRadius="7" Padding="10,3.5" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding TextoEstatus}" FontSize="11.5" FontWeight="Bold" Foreground="{Binding ColorEstatus}"/>
+                                                    </Border>
+
+                                                    <TextBlock Grid.Column="3" Text="{Binding LimiteCredito, StringFormat=C2}" FontSize="13" FontWeight="SemiBold" Foreground="#143628" VerticalAlignment="Center"/>
+
+                                                    <TextBlock Grid.Column="4" Text="{Binding SaldoActual, StringFormat=C2}" FontSize="14.5" FontWeight="ExtraBold" Foreground="#A32B2B" VerticalAlignment="Center"/>
+
+                                                    <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Content="Abonar" Style="{StaticResource BotonVerde}" Height="30" Padding="11,0" FontSize="12"
+                                                                Click="BtnAbrirAbonoClienteFila_Click" Margin="0,0,5,0"/>
+                                                        <Button Content="Cuenta" Style="{StaticResource BotonAzul}" Height="30" Padding="11,0" FontSize="12"
+                                                                Click="BtnEstadoCuentaClienteFila_Click" Margin="0,0,5,0"/>
+                                                        <Button Content="WhatsApp" Style="{StaticResource BotonAmbar}" Height="30" Padding="10,0" FontSize="12"
+                                                                Visibility="{Binding TieneDeuda, Converter={StaticResource BoolToVis}}"
+                                                                Click="BtnRecordarWhatsAppClienteFila_Click" Margin="0,0,5,0"/>
+                                                        <Button Content="Editar" Style="{StaticResource BotonFilaMini}" Click="BtnEditarClienteFila_Click" Margin="0,0,5,0"/>
+                                                        <Button Content="{Binding TextoBotonAltaBaja}" Style="{StaticResource BotonFilaMini}" Click="BtnToggleBajaClienteFila_Click"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock x:Name="TxtSinClientes" Text="No se encontraron clientes con los filtros seleccionados."
+                                           Visibility="Collapsed" FontSize="14" FontWeight="SemiBold" Foreground="#5A776B"
+                                           HorizontalAlignment="Center" Margin="0,36,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ===================================================================== -->
+            <!-- PESTAÑA 3: CONTROL DE ENVASES (UNIFICADO)                             -->
+            <!-- ===================================================================== -->
+            <Grid x:Name="PanelPestanaEnvases" Grid.Row="2" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Barra Superior de Envases -->
+                <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B8CBBF" BorderThickness="1.2" CornerRadius="12" Padding="14">
+                    <DockPanel LastChildFill="False">
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBox x:Name="TxtBuscarEnvase" Width="280" Style="{StaticResource CampoTexto}"
+                                     TextChanged="TxtBuscarEnvase_TextChanged" Margin="0,0,10,0"/>
+                            <ComboBox x:Name="CboEstadoEnvases" Width="180" Height="38" SelectedIndex="0" SelectionChanged="FiltroEnvases_SelectionChanged">
+                                <ComboBoxItem Content="Pendientes"/>
+                                <ComboBoxItem Content="Liquidados / Devueltos"/>
+                                <ComboBoxItem Content="Todos"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Background="White" BorderBrush="#B8CBBF" BorderThickness="1" CornerRadius="8" Padding="12,5" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Piezas pendientes: " FontSize="12" Foreground="#4A665A"/>
+                                    <TextBlock x:Name="TxtTotalVaciosTienda" Text="0 pzas" FontSize="12.5" FontWeight="ExtraBold" Foreground="#143628"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#FAD9D9" BorderBrush="#E5A3A3" BorderThickness="1" CornerRadius="8" Padding="12,5" Margin="0,0,12,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Depósito pendiente: " FontSize="12" Foreground="#9E2F2F"/>
+                                    <TextBlock x:Name="TxtValorTotalDepositos" Text="$0.00" FontSize="12.5" FontWeight="ExtraBold" Foreground="#A32B2B"/>
+                                </StackPanel>
+                            </Border>
+                            <Button Content="+ Registrar Envase" Style="{StaticResource BotonVerde}" Click="BtnAbrirAltaEnvase_Click"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Formulario Oculto de Registro / Edición de Envase -->
+                <Border x:Name="PanelFormularioEnvase" Grid.Row="2" Visibility="Collapsed" Background="White"
+                        BorderBrush="#1D5B79" BorderThickness="1.6" CornerRadius="12" Padding="20">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,14">
+                            <TextBlock x:Name="TxtTituloFormEnvase" Text="Registro de Envase Retornable" FontSize="16.5" FontWeight="ExtraBold" Foreground="#143628"/>
+                            <TextBlock Text="Autorizado por Administrador" FontSize="11.5" FontWeight="Bold" Foreground="#1D5B79" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </DockPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.2*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="1.2*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="1.3*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="0.75*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="0.75*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Cliente *:" FontSize="12" FontWeight="Bold" Foreground="#143628" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtEnvCliente" Style="{StaticResource CampoTexto}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Envase / Cartón *:" FontSize="12" FontWeight="Bold" Foreground="#143628" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtEnvNombre" Style="{StaticResource CampoTexto}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Descripción / Detalle:" FontSize="12" FontWeight="Bold" Foreground="#143628" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtEnvDescripcion" Style="{StaticResource CampoTexto}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="6">
+                                <TextBlock Text="Cantidad (Pzas) *:" FontSize="12" FontWeight="Bold" Foreground="#143628" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtEnvCantidad" Text="1" Style="{StaticResource CampoTexto}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="8">
+                                <TextBlock Text="Depósito Unit. ($) *:" FontSize="12" FontWeight="Bold" Foreground="#9C4E00" Margin="0,0,0,6"/>
+                                <TextBox x:Name="TxtEnvPrecioDeposito" Text="10.00" Style="{StaticResource CampoTextoNaranja}"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                            <Button Content="Cancelar / Ocultar" Style="{StaticResource BotonRojoCancelar}" Click="BtnCancelarFormEnvase_Click" Margin="0,0,10,0"/>
+                            <Button x:Name="BtnGuardarEnvase" Content="Guardar Registro" Style="{StaticResource BotonVerde}" Click="BtnGuardarEnvase_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Lista Unificada de Control de Envases -->
+                <Border Grid.Row="4" Background="#F1F5F1" BorderBrush="#B8CBBF" BorderThickness="1.2" CornerRadius="12" Padding="12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Background="#C9DBD0" CornerRadius="8" Padding="16,9">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.35*"/>
+                                    <ColumnDefinition Width="1.25*"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                    <ColumnDefinition Width="0.95*"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                    <ColumnDefinition Width="335"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Envase / Folio" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="1" Text="Cliente y Descripción" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="2" Text="Estatus" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="3" Text="Cantidad Pendiente" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="4" Text="Importe Depósito" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                                <TextBlock Grid.Column="5" Text="Acciones" FontWeight="Bold" FontSize="12" Foreground="#143628"/>
+                            </Grid>
+                        </Border>
+
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <ItemsControl x:Name="ListaDeudasEnvasesControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="White" BorderBrush="{Binding BordeTarjetaColor}" BorderThickness="{Binding GrosorBordeTarjeta}"
+                                                    CornerRadius="10" Padding="16,11" Margin="0,0,0,8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.35*"/>
+                                                        <ColumnDefinition Width="1.25*"/>
+                                                        <ColumnDefinition Width="0.9*"/>
+                                                        <ColumnDefinition Width="0.95*"/>
+                                                        <ColumnDefinition Width="0.9*"/>
+                                                        <ColumnDefinition Width="335"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                        <TextBlock Text="{Binding EnvaseNombre}" FontSize="14" FontWeight="ExtraBold" Foreground="#143628"/>
+                                                        <TextBlock Text="{Binding FechaFolioTexto}" FontSize="11.5" FontWeight="SemiBold" Foreground="#1D5B79" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                        <TextBlock Text="{Binding ClienteNombre}" FontSize="13" FontWeight="Bold" Foreground="#143628"/>
+                                                        <TextBlock Text="{Binding Descripcion}" FontSize="11.5" Foreground="#4A665A" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+
+                                                    <Border Grid.Column="2" Background="{Binding FondoEstadoBadge}" CornerRadius="7" Padding="10,3.5" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding TextoEstadoBadge}" FontSize="11.5" FontWeight="Bold" Foreground="{Binding ColorEstadoBadge}"/>
+                                                    </Border>
+
+                                                    <TextBlock Grid.Column="3" Text="{Binding CantidadDebidaTexto}" FontSize="12.5" FontWeight="Bold" Foreground="#143628" VerticalAlignment="Center"/>
+
+                                                    <TextBlock Grid.Column="4" Text="{Binding ValorAcumulado, StringFormat=C2}" FontSize="14" FontWeight="ExtraBold" Foreground="#A32B2B" VerticalAlignment="Center"/>
+
+                                                    <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Content="Abonar / Devolver" Style="{StaticResource BotonVerde}" Height="30" Padding="11,0" FontSize="12"
+                                                                Click="BtnAbonarDevolverEnvaseFila_Click" Margin="0,0,5,0"/>
+                                                        <Button Content="Cuenta" Style="{StaticResource BotonAzul}" Height="30" Padding="11,0" FontSize="12"
+                                                                Click="BtnCuentaEnvaseFila_Click" Margin="0,0,5,0"/>
+                                                        <Button Content="Editar" Style="{StaticResource BotonFilaMini}" Click="BtnEditarEnvaseFila_Click" Margin="0,0,5,0"/>
+                                                        <Button Content="Baja" Style="{StaticResource BotonFilaMini}" Click="BtnBajaEnvaseFila_Click"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock x:Name="TxtSinEnvasesDebidos" Text="No hay movimientos de envases retornables con los filtros actuales."
+                                           Visibility="Collapsed" FontSize="14" FontWeight="SemiBold" Foreground="#5A776B"
+                                           HorizontalAlignment="Center" Margin="0,36,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
+
+        <!-- CAPA OSCURA SEMITRANSPARENTE PARA MODALES (#770F241B) -->
+        <Border x:Name="OverlayFondoOpaco" Background="#770F241B" Visibility="Collapsed" Panel.ZIndex="999"/>
     </Grid>
 </Window>

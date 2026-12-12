@@ -6,7 +6,7 @@
         MinHeight="610" MinWidth="680"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        Background="#DCE6DE"
+        Background="#F1EEE7"
         FontFamily="Segoe UI Variable Display, Segoe UI"
         PreviewKeyDown="Window_PreviewKeyDown">
 
@@ -17,8 +17,8 @@
             <Setter Property="Padding" Value="10,4"/>
             <Setter Property="FontSize" Value="13.5"/>
             <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="Foreground" Value="#071821"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Template">
@@ -34,7 +34,7 @@
                                            Text="{TemplateBinding Tag}"
                                            Margin="11,0,10,0"
                                            VerticalAlignment="Center"
-                                           Foreground="#7B9688"
+                                           Foreground="#145A4C"
                                            FontSize="12.5"
                                            TextTrimming="CharacterEllipsis"
                                            IsHitTestVisible="False"
@@ -46,7 +46,7 @@
                                 <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#1D5B79"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#145A4C"/>
                                 <Setter TargetName="Bd" Property="BorderThickness" Value="1.6"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -60,15 +60,15 @@
             <Setter Property="Height" Value="42"/>
             <Setter Property="FontSize" Value="18"/>
             <Setter Property="FontWeight" Value="ExtraBold"/>
-            <Setter Property="Background" Value="#EDF7F1"/>
-            <Setter Property="BorderBrush" Value="#1E4D3B"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#145A4C"/>
             <Setter Property="BorderThickness" Value="1.5"/>
         </Style>
 
         <Style x:Key="EtiquetaCampo" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#143628"/>
+            <Setter Property="Foreground" Value="#071821"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
         </Style>
 
@@ -78,9 +78,9 @@
             <Setter Property="Height" Value="36"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="Background" Value="#E4EDE6"/>
-            <Setter Property="BorderBrush" Value="#B4C9B8"/>
+            <Setter Property="Foreground" Value="#071821"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
@@ -94,11 +94,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#D3E4D7"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#FFFFFF"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#144359"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#145A4C"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#145A4C"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -115,9 +115,9 @@
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Background" Value="#E3ECE5"/>
-            <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#071821"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -130,8 +130,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1E4D3B"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#143628"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#145A4C"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#071821"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -142,7 +142,7 @@
 
         <!-- Botones principales -->
         <Style x:Key="BotonVerde" TargetType="Button">
-            <Setter Property="Background" Value="#1E4D3B"/>
+            <Setter Property="Background" Value="#145A4C"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="FontSize" Value="13.5"/>
@@ -157,10 +157,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#143628"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#071821"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Background" Value="#A5B8AC"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#A9E5D1"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -169,7 +169,7 @@
         </Style>
 
         <Style x:Key="BotonAzul" TargetType="Button">
-            <Setter Property="Background" Value="#1D5B79"/>
+            <Setter Property="Background" Value="#145A4C"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="FontSize" Value="13"/>
@@ -184,10 +184,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#144359"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#145A4C"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Background" Value="#A5B8AC"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#A9E5D1"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -196,9 +196,9 @@
         </Style>
 
         <Style x:Key="BotonSecundario" TargetType="Button">
-            <Setter Property="Background" Value="#D5E3D7"/>
-            <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#071821"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="13"/>
@@ -216,7 +216,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#C3D6C6"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#A9E5D1"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -225,7 +225,7 @@
         </Style>
     </Window.Resources>
 
-    <Border Margin="14" Padding="18" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14">
+    <Border Margin="14" Padding="18" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="14">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -244,9 +244,9 @@
             <!-- 1. ENCABEZADO -->
             <DockPanel Grid.Row="0" LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left">
-                    <TextBlock Text="Cobrar Venta (F1)" FontSize="19" FontWeight="ExtraBold" Foreground="#143628"/>
+                    <TextBlock Text="Cobrar Venta (F1)" FontSize="19" FontWeight="ExtraBold" Foreground="#071821"/>
                     <TextBlock Text="Cobro directo, pagos combinados o asignación a cuenta de crédito (Fiado)"
-                               FontSize="12" Foreground="#4B6659"/>
+                               FontSize="12" Foreground="#145A4C"/>
                 </StackPanel>
 
                 <Border DockPanel.Dock="Right" Background="#FDE6C4" BorderBrush="#E5B978" BorderThickness="1"
@@ -265,10 +265,10 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Background="#E3EFE6" BorderBrush="#9BB8A0" BorderThickness="1.2" CornerRadius="11" Padding="12,9">
+                <Border Grid.Column="0" Background="#A9E5D1" BorderBrush="#1E9B83" BorderThickness="1.2" CornerRadius="11" Padding="12,9">
                     <StackPanel>
-                        <TextBlock Text="TOTAL A COBRAR" FontSize="11" FontWeight="Bold" Foreground="#4B6659"/>
-                        <TextBlock x:Name="TxtTotalPagar" Text="$0.00" FontSize="23" FontWeight="ExtraBold" Foreground="#143628" Margin="0,1,0,0"/>
+                        <TextBlock Text="TOTAL A COBRAR" FontSize="11" FontWeight="Bold" Foreground="#145A4C"/>
+                        <TextBlock x:Name="TxtTotalPagar" Text="$0.00" FontSize="23" FontWeight="ExtraBold" Foreground="#071821" Margin="0,1,0,0"/>
                     </StackPanel>
                 </Border>
 
@@ -279,10 +279,10 @@
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="4" Background="#DCEBF3" BorderBrush="#9CC2D6" BorderThickness="1.2" CornerRadius="11" Padding="12,9">
+                <Border Grid.Column="4" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1.2" CornerRadius="11" Padding="12,9">
                     <StackPanel>
-                        <TextBlock Text="CAMBIO A DEVOLVER" FontSize="11" FontWeight="Bold" Foreground="#164A63"/>
-                        <TextBlock x:Name="TxtCambio" Text="$0.00" FontSize="21" FontWeight="ExtraBold" Foreground="#164A63" Margin="0,1,0,0"/>
+                        <TextBlock Text="CAMBIO A DEVOLVER" FontSize="11" FontWeight="Bold" Foreground="#145A4C"/>
+                        <TextBlock x:Name="TxtCambio" Text="$0.00" FontSize="21" FontWeight="ExtraBold" Foreground="#145A4C" Margin="0,1,0,0"/>
                     </StackPanel>
                 </Border>
             </Grid>
@@ -310,7 +310,7 @@
             </Grid>
 
             <!-- 4A. PANEL DINÁMICO: PAGO NORMAL (EFECTIVO / TARJETA / TRANSFERENCIA) -->
-            <Border x:Name="PanelPagoNormal" Grid.Row="6" Background="#E6EFE8" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="11" Padding="12">
+            <Border x:Name="PanelPagoNormal" Grid.Row="6" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="11" Padding="12">
                 <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -418,8 +418,8 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="TxtCliSaldoActual" Grid.Column="0" Text="Saldo actual: $0.00" FontSize="12" FontWeight="SemiBold" Foreground="#4B6659"/>
-                            <TextBlock x:Name="TxtCliDisponible" Grid.Column="1" Text="Disponible: $0.00" FontSize="12" FontWeight="Bold" Foreground="#1E4D3B" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="TxtCliSaldoActual" Grid.Column="0" Text="Saldo actual: $0.00" FontSize="12" FontWeight="SemiBold" Foreground="#145A4C"/>
+                            <TextBlock x:Name="TxtCliDisponible" Grid.Column="1" Text="Disponible: $0.00" FontSize="12" FontWeight="Bold" Foreground="#145A4C" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtCliNuevoSaldo" Grid.Column="2" Text="Nuevo saldo: $0.00" FontSize="12" FontWeight="Bold" Foreground="#9C4E00" HorizontalAlignment="Right"/>
                         </Grid>
                     </Border>
@@ -432,15 +432,15 @@
                     <DockPanel LastChildFill="False">
                         <CheckBox x:Name="ChkEnviarWhatsApp" DockPanel.Dock="Left" IsChecked="True"
                                   Content="Enviar ticket por WhatsApp al cliente"
-                                  FontSize="12.5" FontWeight="Bold" Foreground="#156938" VerticalAlignment="Center"/>
+                                  FontSize="12.5" FontWeight="Bold" Foreground="#145A4C" VerticalAlignment="Center"/>
                         <TextBlock x:Name="TxtTelefonoWhatsApp" DockPanel.Dock="Right" Text="Tel: Sin teléfono registrado"
-                                   FontSize="12" FontWeight="SemiBold" Foreground="#4B6659" VerticalAlignment="Center"/>
+                                   FontSize="12" FontWeight="SemiBold" Foreground="#145A4C" VerticalAlignment="Center"/>
                     </DockPanel>
                 </StackPanel>
             </Border>
 
             <!-- 5. LISTA CENTRAL DE PAGOS APLICADOS (PARA PAGOS ÚNICOS O COMBINADOS) -->
-            <Border Grid.Row="8" Background="#F4F8F5" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="10" Padding="4">
+            <Border Grid.Row="8" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="10" Padding="4">
                 <Grid>
                     <DataGrid x:Name="GridPagos"
                               AutoGenerateColumns="False"
@@ -452,7 +452,7 @@
                               Background="Transparent"
                               BorderThickness="0"
                               GridLinesVisibility="Horizontal"
-                              HorizontalGridLinesBrush="#D2E0D4">
+                              HorizontalGridLinesBrush="#F1EEE7">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Método de Pago" Binding="{Binding Metodo}" Width="140" FontWeight="Bold"/>
                             <DataGridTextColumn Header="Detalle / Autorización" Binding="{Binding Detalle}" Width="*"/>
@@ -472,7 +472,7 @@
 
                     <TextBlock x:Name="PanelSinPagosHint"
                                Text="Presiona Enter o 'Confirmar cobro' para aplicar el pago directo, o usa '+ Agregar pago' para combinar métodos."
-                               FontSize="12" Foreground="#6C8778" TextWrapping="Wrap" TextAlignment="Center"
+                               FontSize="12" Foreground="#145A4C" TextWrapping="Wrap" TextAlignment="Center"
                                HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,0" IsHitTestVisible="False"/>
                 </Grid>
             </Border>
@@ -480,7 +480,7 @@
             <!-- 6. PIE DE ACCIONES -->
             <DockPanel Grid.Row="10" LastChildFill="False">
                 <TextBlock DockPanel.Dock="Left" Text="Esc: Cancelar  •  Enter: Confirmar / Agregar"
-                           FontSize="12" FontWeight="SemiBold" Foreground="#4B6659" VerticalAlignment="Center"/>
+                           FontSize="12" FontWeight="SemiBold" Foreground="#145A4C" VerticalAlignment="Center"/>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="BtnCancelar" Content="Cancelar (Esc)" Style="{StaticResource BotonSecundario}"

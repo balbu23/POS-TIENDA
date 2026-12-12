@@ -6,7 +6,7 @@
         MinHeight="720" MinWidth="1120"
         WindowState="Maximized"
         WindowStartupLocation="CenterOwner"
-        Background="#DCE6DE"
+        Background="#F1EEE7"
         FontFamily="Segoe UI Variable Display, Segoe UI">
 
     <Window.Resources>
@@ -16,8 +16,8 @@
             <Setter Property="Padding" Value="10,4"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="Foreground" Value="#071821"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Template">
@@ -33,7 +33,7 @@
                                            Text="{TemplateBinding Tag}"
                                            Margin="11,0,10,0"
                                            VerticalAlignment="Center"
-                                           Foreground="#7B9688"
+                                           Foreground="#145A4C"
                                            FontSize="12.5"
                                            TextTrimming="CharacterEllipsis"
                                            IsHitTestVisible="False"
@@ -45,7 +45,7 @@
                                 <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#1D5B79"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#145A4C"/>
                                 <Setter TargetName="Bd" Property="BorderThickness" Value="1.5"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -57,13 +57,13 @@
         <Style x:Key="EtiquetaCampo" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#143628"/>
+            <Setter Property="Foreground" Value="#071821"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
         </Style>
 
         <!-- Botón Primario Verde Bosque -->
         <Style x:Key="BotonPrimarioVerde" TargetType="Button">
-            <Setter Property="Background" Value="#184D38"/>
+            <Setter Property="Background" Value="#145A4C"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="FontSize" Value="13"/>
@@ -78,7 +78,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#103627"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#071821"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -88,7 +88,7 @@
 
         <!-- Botón Azul Acero -->
         <Style x:Key="BotonAzul" TargetType="Button">
-            <Setter Property="Background" Value="#1D5B79"/>
+            <Setter Property="Background" Value="#145A4C"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -103,7 +103,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#143628"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#071821"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -113,9 +113,9 @@
 
         <!-- Botón Secundario -->
         <Style x:Key="BotonSecundario" TargetType="Button">
-            <Setter Property="Background" Value="#D5E3D7"/>
-            <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#AEC6B2"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#071821"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -131,8 +131,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#144359"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#145A4C"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#145A4C"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -143,9 +143,9 @@
 
         <!-- Botón Atajo de Fecha -->
         <Style x:Key="BotonAtajoFecha" TargetType="Button">
-            <Setter Property="Background" Value="#E6EFE8"/>
-            <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#B4CBB8"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#071821"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="12"/>
@@ -161,13 +161,13 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#144359"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#145A4C"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#145A4C"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="ACTIVO">
-                                <Setter TargetName="Bd" Property="Background" Value="#184D38"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#103627"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#145A4C"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#071821"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </DataTrigger>
                         </ControlTemplate.Triggers>
@@ -213,9 +213,9 @@
             <Setter Property="FontSize" Value="11.5"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Background" Value="#DCEBF3"/>
-            <Setter Property="Foreground" Value="#1D5B79"/>
-            <Setter Property="BorderBrush" Value="#9EC2D6"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#145A4C"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -226,8 +226,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1D5B79"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#144359"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#145A4C"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#145A4C"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -244,9 +244,9 @@
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Background" Value="#E4EDE6"/>
-            <Setter Property="Foreground" Value="#4B6659"/>
-            <Setter Property="BorderBrush" Value="#B7CCB9"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#145A4C"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="1,1,1,0"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -259,12 +259,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#D6E6DC"/>
-                                <Setter Property="Foreground" Value="#143628"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#FFFFFF"/>
+                                <Setter Property="Foreground" Value="#071821"/>
                             </Trigger>
                             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="ACTIVO">
-                                <Setter TargetName="Bd" Property="Background" Value="#184D38"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#184D38"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#145A4C"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#145A4C"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </DataTrigger>
                         </ControlTemplate.Triggers>
@@ -279,16 +279,16 @@
             <Setter Property="Padding" Value="8,2"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Background" Value="#E3ECE5"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding MetodoPago}" Value="Efectivo">
-                    <Setter Property="Background" Value="#D6F2E1"/>
+                    <Setter Property="Background" Value="#FFFFFF"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding MetodoPago}" Value="Tarjeta">
-                    <Setter Property="Background" Value="#D7ECF8"/>
+                    <Setter Property="Background" Value="#FFFFFF"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding MetodoPago}" Value="Transferencia">
-                    <Setter Property="Background" Value="#E6DDF7"/>
+                    <Setter Property="Background" Value="#FFFFFF"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding MetodoPago}" Value="Mixto">
                     <Setter Property="Background" Value="#F7EAC6"/>
@@ -299,16 +299,16 @@
         <Style x:Key="BadgeMetodoPagoText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#143628"/>
+            <Setter Property="Foreground" Value="#071821"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding MetodoPago}" Value="Efectivo">
-                    <Setter Property="Foreground" Value="#166D3B"/>
+                    <Setter Property="Foreground" Value="#145A4C"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding MetodoPago}" Value="Tarjeta">
-                    <Setter Property="Foreground" Value="#185475"/>
+                    <Setter Property="Foreground" Value="#145A4C"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding MetodoPago}" Value="Transferencia">
-                    <Setter Property="Foreground" Value="#5A3696"/>
+                    <Setter Property="Foreground" Value="#145A4C"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding MetodoPago}" Value="Mixto">
                     <Setter Property="Foreground" Value="#8A5E0F"/>
@@ -322,7 +322,7 @@
             <Setter Property="Padding" Value="8,2"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Background" Value="#D6F2E1"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Estado}" Value="Cancelada">
                     <Setter Property="Background" Value="#FAD9D9"/>
@@ -333,7 +333,7 @@
         <Style x:Key="BadgeEstadoVentaText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#166D3B"/>
+            <Setter Property="Foreground" Value="#145A4C"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Estado}" Value="Cancelada">
                     <Setter Property="Foreground" Value="#A32B2B"/>
@@ -343,21 +343,21 @@
 
         <!-- DataGrid Styles -->
         <Style x:Key="FilaTabla" TargetType="DataGridRow">
-            <Setter Property="Background" Value="#F7FAF7"/>
-            <Setter Property="Foreground" Value="#143628"/>
-            <Setter Property="BorderBrush" Value="#CEDCD0"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#071821"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
             <Setter Property="MinHeight" Value="42"/>
             <Style.Triggers>
                 <Trigger Property="AlternationIndex" Value="1">
-                    <Setter Property="Background" Value="#EEF4EF"/>
+                    <Setter Property="Background" Value="#FFFFFF"/>
                 </Trigger>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#E0EEF5"/>
+                    <Setter Property="Background" Value="#FFFFFF"/>
                 </Trigger>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#CBE3F0"/>
-                    <Setter Property="Foreground" Value="#143628"/>
+                    <Setter Property="Background" Value="#FFFFFF"/>
+                    <Setter Property="Foreground" Value="#071821"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -366,7 +366,7 @@
         <Style x:Key="FilaTablaVenta" TargetType="DataGridRow" BasedOn="{StaticResource FilaTabla}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Estado}" Value="Cancelada">
-                    <Setter Property="Background" Value="#FCEAEA"/>
+                    <Setter Property="Background" Value="#FFFFFF"/>
                     <Setter Property="Foreground" Value="#9E2F2F"/>
                 </DataTrigger>
             </Style.Triggers>
@@ -380,18 +380,18 @@
             <Style.Triggers>
                 <Trigger Property="IsSelected" Value="True">
                     <Setter Property="Background" Value="Transparent"/>
-                    <Setter Property="Foreground" Value="#143628"/>
+                    <Setter Property="Foreground" Value="#071821"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="EncabezadoTabla" TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#C9DBD0"/>
-            <Setter Property="Foreground" Value="#143628"/>
+            <Setter Property="Background" Value="#A9E5D1"/>
+            <Setter Property="Foreground" Value="#071821"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Padding" Value="9,8"/>
-            <Setter Property="BorderBrush" Value="#B0C7B5"/>
+            <Setter Property="BorderBrush" Value="#A9E5D1"/>
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
         </Style>
     </Window.Resources>
@@ -407,19 +407,19 @@
             </Grid.RowDefinitions>
 
             <!-- ENCABEZADO -->
-            <Border Grid.Row="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="18,9">
+            <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="14" Padding="18,9">
                 <DockPanel LastChildFill="False">
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Centro de Reportes" FontSize="20" FontWeight="ExtraBold" Foreground="#143628"/>
+                        <TextBlock Text="Centro de Reportes" FontSize="20" FontWeight="ExtraBold" Foreground="#071821"/>
                         <TextBlock Text="  •  Ventas, Compras, Ranking de Productos, Cierre de Caja y Comprobantes"
-                                   FontSize="12.5" Foreground="#4B6659" VerticalAlignment="Center" Margin="6,2,0,0"/>
+                                   FontSize="12.5" Foreground="#145A4C" VerticalAlignment="Center" Margin="6,2,0,0"/>
                     </StackPanel>
                     <Button DockPanel.Dock="Right" Content="Cerrar" Style="{StaticResource BotonSecundario}" Click="BtnCerrar_Click"/>
                 </DockPanel>
             </Border>
 
             <!-- 1. BARRA SUPERIOR RESPONSIVA EN DOS FILAS COMPACTAS (SIN DESBORDAMIENTOS) -->
-            <Border Grid.Row="2" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="12" Padding="14,10">
+            <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="12" Padding="14,10">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -430,15 +430,15 @@
                     <!-- Fila 1: Selectores de fecha + Atajos (Todos, Hoy, Ayer, Últimos 7 días, Este mes) -->
                     <DockPanel Grid.Row="0" LastChildFill="False">
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Desde:" FontSize="12.5" FontWeight="SemiBold" Foreground="#143628" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock Text="Desde:" FontSize="12.5" FontWeight="SemiBold" Foreground="#071821" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <DatePicker x:Name="DpDesde" Width="125" Height="32" VerticalContentAlignment="Center"
                                         SelectedDateChanged="DpFecha_SelectedDateChanged"/>
 
-                            <TextBlock Text="Hasta:" FontSize="12.5" FontWeight="SemiBold" Foreground="#143628" VerticalAlignment="Center" Margin="12,0,6,0"/>
+                            <TextBlock Text="Hasta:" FontSize="12.5" FontWeight="SemiBold" Foreground="#071821" VerticalAlignment="Center" Margin="12,0,6,0"/>
                             <DatePicker x:Name="DpHasta" Width="125" Height="32" VerticalContentAlignment="Center"
                                         SelectedDateChanged="DpFecha_SelectedDateChanged"/>
 
-                            <Border Background="#DCE6DE" CornerRadius="8" Padding="3" Margin="14,0,0,0">
+                            <Border Background="#FFFFFF" CornerRadius="8" Padding="3" Margin="14,0,0,0">
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="BtnAtajoTodos" Content="Todos" Style="{StaticResource BotonAtajoFecha}" Click="BtnAtajoTodos_Click"/>
                                     <Button x:Name="BtnAtajoHoy" Content="Hoy" Style="{StaticResource BotonAtajoFecha}" Tag="ACTIVO" Margin="4,0,0,0" Click="BtnAtajoHoy_Click"/>
@@ -450,7 +450,7 @@
                         </StackPanel>
 
                         <TextBlock x:Name="TxtPeriodoActivo" DockPanel.Dock="Right" Text="Periodo: Hoy"
-                                   FontSize="12" FontWeight="SemiBold" Foreground="#4B6659" VerticalAlignment="Center"/>
+                                   FontSize="12" FontWeight="SemiBold" Foreground="#145A4C" VerticalAlignment="Center"/>
                     </DockPanel>
 
                     <!-- Fila 2: Buscador global flexible + Botones Actualizar, Exportar Excel/CSV y Exportar PDF -->
@@ -485,7 +485,7 @@
                 <!-- ========================================================= -->
                 <!-- PANEL IZQUIERDO: 4 PESTAÑAS DE REPORTES                   -->
                 <!-- ========================================================= -->
-                <Border Grid.Column="0" Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="14">
+                <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="14" Padding="14">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -503,7 +503,7 @@
                         </StackPanel>
 
                         <!-- Contenedor de las 4 Vistas -->
-                        <Border Grid.Row="1" Background="#F4F8F5" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="0,10,10,10" Padding="2">
+                        <Border Grid.Row="1" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="0,10,10,10" Padding="2">
                             <Grid>
                                 <!-- ===================================================== -->
                                 <!-- PESTAÑA 1: VENTAS                                     -->
@@ -515,8 +515,8 @@
                                           RowStyle="{StaticResource FilaTablaVenta}"
                                           CellStyle="{StaticResource CeldaTabla}"
                                           ColumnHeaderStyle="{StaticResource EncabezadoTabla}"
-                                          Background="#F4F8F5" BorderThickness="0"
-                                          GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#D2E0D4"
+                                          Background="#FFFFFF" BorderThickness="0"
+                                          GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#F1EEE7"
                                           MouseDoubleClick="GridVentas_MouseDoubleClick">
                                     <DataGrid.Resources>
                                         <!-- Tacha el texto automáticamente si la venta fue cancelada -->
@@ -587,15 +587,15 @@
                                     </Grid.RowDefinitions>
 
                                     <!-- Filtro interno por proveedor -->
-                                    <Border Grid.Row="0" Background="#E6EFE8" BorderBrush="#C4D6C7" BorderThickness="0,0,0,1" Padding="10,7">
+                                    <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="0,0,0,1" Padding="10,7">
                                         <DockPanel LastChildFill="False">
                                             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="Filtrar por proveedor:" FontSize="12.5" FontWeight="SemiBold" Foreground="#143628" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <TextBlock Text="Filtrar por proveedor:" FontSize="12.5" FontWeight="SemiBold" Foreground="#071821" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                 <ComboBox x:Name="CboFiltroProveedor" Width="250" Height="31" FontSize="12.5"
                                                           SelectionChanged="CboFiltroProveedor_SelectionChanged"/>
                                             </StackPanel>
                                             <TextBlock DockPanel.Dock="Right" Text="Tickets sincronizados desde 'Registrar Compra'"
-                                                       FontSize="11.5" Foreground="#567264" VerticalAlignment="Center"/>
+                                                       FontSize="11.5" Foreground="#145A4C" VerticalAlignment="Center"/>
                                         </DockPanel>
                                     </Border>
 
@@ -606,8 +606,8 @@
                                               RowStyle="{StaticResource FilaTabla}"
                                               CellStyle="{StaticResource CeldaTabla}"
                                               ColumnHeaderStyle="{StaticResource EncabezadoTabla}"
-                                              Background="#F4F8F5" BorderThickness="0"
-                                              GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#D2E0D4"
+                                              Background="#FFFFFF" BorderThickness="0"
+                                              GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#F1EEE7"
                                               MouseDoubleClick="GridCompras_MouseDoubleClick">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="Folio Interno" Binding="{Binding FolioInterno}" Width="110" FontWeight="Bold"/>
@@ -617,7 +617,7 @@
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
                                                         <Grid>
-                                                            <TextBlock Text="{Binding FolioProveedor}" FontWeight="SemiBold" Foreground="#143628"
+                                                            <TextBlock Text="{Binding FolioProveedor}" FontWeight="SemiBold" Foreground="#071821"
                                                                        VerticalAlignment="Center" Visibility="{Binding VisibilidadConFolio}"/>
                                                             <Border Background="#F7EAC6" BorderBrush="#DFC47C" BorderThickness="1" CornerRadius="8"
                                                                     Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center"
@@ -656,8 +656,8 @@
                                           RowStyle="{StaticResource FilaTabla}"
                                           CellStyle="{StaticResource CeldaTabla}"
                                           ColumnHeaderStyle="{StaticResource EncabezadoTabla}"
-                                          Background="#F4F8F5" BorderThickness="0"
-                                          GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#D2E0D4">
+                                          Background="#FFFFFF" BorderThickness="0"
+                                          GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#F1EEE7">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="#" Binding="{Binding Posicion}" Width="44" FontWeight="Bold"/>
                                         <DataGridTextColumn Header="SKU" Binding="{Binding Sku}" Width="95" FontWeight="Bold"/>
@@ -669,7 +669,7 @@
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <Grid>
-                                                        <TextBlock Text="{Binding StockActualTexto}" FontWeight="SemiBold" Foreground="#143628"
+                                                        <TextBlock Text="{Binding StockActualTexto}" FontWeight="SemiBold" Foreground="#071821"
                                                                    VerticalAlignment="Center" Visibility="{Binding VisibilidadStockNormal}"/>
                                                         <Border Background="{Binding FondoBadgeStock}" BorderBrush="{Binding BordeBadgeStock}"
                                                                 BorderThickness="1" CornerRadius="8" Padding="8,2" HorizontalAlignment="Left"
@@ -699,27 +699,27 @@
                                         </Grid.ColumnDefinitions>
 
                                         <!-- Bloque Principal: Efectivo físico esperado en caja -->
-                                        <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#C4D6C7" BorderThickness="1" CornerRadius="12" Padding="18">
+                                        <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="12" Padding="18">
                                             <StackPanel>
-                                                <TextBlock Text="CIERRE DE CAJA • EFECTIVO FÍSICO" FontSize="14.5" FontWeight="ExtraBold" Foreground="#143628" Margin="0,0,0,4"/>
-                                                <TextBlock Text="Cálculo directo del efectivo que debe haber físicamente en gaveta." FontSize="12" Foreground="#567264" Margin="0,0,0,14"/>
+                                                <TextBlock Text="CIERRE DE CAJA • EFECTIVO FÍSICO" FontSize="14.5" FontWeight="ExtraBold" Foreground="#071821" Margin="0,0,0,4"/>
+                                                <TextBlock Text="Cálculo directo del efectivo que debe haber físicamente en gaveta." FontSize="12" Foreground="#145A4C" Margin="0,0,0,14"/>
 
                                                 <DockPanel Margin="0,0,0,10">
-                                                    <TextBlock Text="Fondo inicial de caja ($):" FontSize="13.5" FontWeight="SemiBold" Foreground="#143628" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="Fondo inicial de caja ($):" FontSize="13.5" FontWeight="SemiBold" Foreground="#071821" VerticalAlignment="Center"/>
                                                     <TextBox x:Name="TxtFondoInicialCaja" DockPanel.Dock="Right" Width="140" Style="{StaticResource CampoTexto}"
                                                              Text="1000.00" HorizontalContentAlignment="Right" FontWeight="Bold" FontSize="14"
                                                              TextChanged="TxtFondoInicialCaja_TextChanged"/>
                                                 </DockPanel>
 
-                                                <Border Background="#EBF4EE" BorderBrush="#C5E0CE" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,8">
+                                                <Border Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,8">
                                                     <DockPanel>
-                                                        <TextBlock Text="(+) Ventas cobradas en Efectivo:" FontSize="13.5" FontWeight="SemiBold" Foreground="#166D3B"/>
+                                                        <TextBlock Text="(+) Ventas cobradas en Efectivo:" FontSize="13.5" FontWeight="SemiBold" Foreground="#145A4C"/>
                                                         <TextBlock x:Name="TxtCierreVentasEfectivo" DockPanel.Dock="Right" Text="$0.00" FontSize="14" FontWeight="Bold"
-                                                                   Foreground="#166D3B" HorizontalAlignment="Right"/>
+                                                                   Foreground="#145A4C" HorizontalAlignment="Right"/>
                                                     </DockPanel>
                                                 </Border>
 
-                                                <Border Background="#F9EDED" BorderBrush="#E5C3C3" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,14">
+                                                <Border Background="#FFFFFF" BorderBrush="#E5C3C3" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,14">
                                                     <DockPanel>
                                                         <TextBlock Text="(-) Salidas / Compras pagadas en Efectivo:" FontSize="13.5" FontWeight="SemiBold" Foreground="#A32B2B"/>
                                                         <TextBlock x:Name="TxtCierreSalidasEfectivo" DockPanel.Dock="Right" Text="$0.00" FontSize="14" FontWeight="Bold"
@@ -728,9 +728,9 @@
                                                 </Border>
 
                                                 <!-- Total Efectivo Esperado Destacado en Grande -->
-                                                <Border Background="#184D38" CornerRadius="10" Padding="16,14">
+                                                <Border Background="#145A4C" CornerRadius="10" Padding="16,14">
                                                     <StackPanel>
-                                                        <TextBlock Text="(=) TOTAL DE EFECTIVO ESPERADO EN CAJA" FontSize="12" FontWeight="Bold" Foreground="#B8DFCA"/>
+                                                        <TextBlock Text="(=) TOTAL DE EFECTIVO ESPERADO EN CAJA" FontSize="12" FontWeight="Bold" Foreground="#A9E5D1"/>
                                                         <TextBlock x:Name="TxtCierreEfectivoEsperado" Text="$0.00" FontSize="28" FontWeight="ExtraBold"
                                                                    Foreground="#FFFFFF" Margin="0,4,0,0"/>
                                                     </StackPanel>
@@ -739,7 +739,7 @@
                                         </Border>
 
                                         <!-- Bloque Secundario: Dinero en Banco (No en caja) + Imprimir Resumen -->
-                                        <Border Grid.Column="2" Background="#E9F2F7" BorderBrush="#A6C8DA" BorderThickness="1" CornerRadius="12" Padding="18">
+                                        <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="12" Padding="18">
                                             <Grid>
                                                 <Grid.RowDefinitions>
                                                     <RowDefinition Height="*"/>
@@ -747,39 +747,39 @@
                                                 </Grid.RowDefinitions>
 
                                                 <StackPanel Grid.Row="0">
-                                                    <TextBlock Text="COBROS ELECTRÓNICOS (EN BANCO)" FontSize="13.5" FontWeight="ExtraBold" Foreground="#1D5B79" Margin="0,0,0,4"/>
+                                                    <TextBlock Text="COBROS ELECTRÓNICOS (EN BANCO)" FontSize="13.5" FontWeight="ExtraBold" Foreground="#145A4C" Margin="0,0,0,4"/>
                                                     <TextBlock Text="Estos montos ingresaron directo a cuenta bancaria y NO deben sumarse al efectivo de gaveta."
-                                                               FontSize="11.5" Foreground="#3B647A" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                                                               FontSize="11.5" Foreground="#145A4C" TextWrapping="Wrap" Margin="0,0,0,14"/>
 
-                                                    <Border Background="#FFFFFF" BorderBrush="#BDD6E4" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,8">
+                                                    <Border Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,8">
                                                         <DockPanel>
-                                                            <TextBlock Text="Cobrado con Tarjeta:" FontSize="13" FontWeight="SemiBold" Foreground="#143628"/>
+                                                            <TextBlock Text="Cobrado con Tarjeta:" FontSize="13" FontWeight="SemiBold" Foreground="#071821"/>
                                                             <TextBlock x:Name="TxtCierreTarjeta" DockPanel.Dock="Right" Text="$0.00" FontSize="13.5" FontWeight="Bold"
-                                                                       Foreground="#185475" HorizontalAlignment="Right"/>
+                                                                       Foreground="#145A4C" HorizontalAlignment="Right"/>
                                                         </DockPanel>
                                                     </Border>
 
-                                                    <Border Background="#FFFFFF" BorderBrush="#BDD6E4" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,8">
+                                                    <Border Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,8">
                                                         <DockPanel>
-                                                            <TextBlock Text="Cobrado por Transferencia:" FontSize="13" FontWeight="SemiBold" Foreground="#143628"/>
+                                                            <TextBlock Text="Cobrado por Transferencia:" FontSize="13" FontWeight="SemiBold" Foreground="#071821"/>
                                                             <TextBlock x:Name="TxtCierreTransferencia" DockPanel.Dock="Right" Text="$0.00" FontSize="13.5" FontWeight="Bold"
-                                                                       Foreground="#5A3696" HorizontalAlignment="Right"/>
+                                                                       Foreground="#145A4C" HorizontalAlignment="Right"/>
                                                         </DockPanel>
                                                     </Border>
 
-                                                    <Border Background="#FFFFFF" BorderBrush="#BDD6E4" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,12">
+                                                    <Border Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,12">
                                                         <DockPanel>
-                                                            <TextBlock Text="Cobrado en Pago Mixto:" FontSize="13" FontWeight="SemiBold" Foreground="#143628"/>
+                                                            <TextBlock Text="Cobrado en Pago Mixto:" FontSize="13" FontWeight="SemiBold" Foreground="#071821"/>
                                                             <TextBlock x:Name="TxtCierreMixto" DockPanel.Dock="Right" Text="$0.00" FontSize="13.5" FontWeight="Bold"
                                                                        Foreground="#8A5E0F" HorizontalAlignment="Right"/>
                                                         </DockPanel>
                                                     </Border>
 
-                                                    <Border Background="#DCEBF3" BorderBrush="#9EC2D6" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                                                    <Border Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="8" Padding="12,10">
                                                         <DockPanel>
-                                                            <TextBlock Text="Total en Banco (Tarjeta/Transf.):" FontSize="12.5" FontWeight="Bold" Foreground="#1D5B79" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="Total en Banco (Tarjeta/Transf.):" FontSize="12.5" FontWeight="Bold" Foreground="#145A4C" VerticalAlignment="Center"/>
                                                             <TextBlock x:Name="TxtCierreTotalBanco" DockPanel.Dock="Right" Text="$0.00" FontSize="16" FontWeight="ExtraBold"
-                                                                       Foreground="#1D5B79" HorizontalAlignment="Right"/>
+                                                                       Foreground="#145A4C" HorizontalAlignment="Right"/>
                                                         </DockPanel>
                                                     </Border>
                                                 </StackPanel>
@@ -801,32 +801,32 @@
                                         Click="BtnCancelarVenta_Click"/>
                                 <TextBlock x:Name="TxtResumenFooterVentas" DockPanel.Dock="Right"
                                            Text="Efectivo: $0.00 | Tarjeta: $0.00 | Transf.: $0.00 | Mixto: $0.00"
-                                           FontSize="12" FontWeight="Bold" Foreground="#143628" VerticalAlignment="Center"/>
+                                           FontSize="12" FontWeight="Bold" Foreground="#071821" VerticalAlignment="Center"/>
                             </DockPanel>
 
                             <!-- Pie Pestaña 2: Compras -->
                             <DockPanel x:Name="FooterCompras" Visibility="Collapsed" LastChildFill="False">
                                 <TextBlock x:Name="TxtContadorCompras" DockPanel.Dock="Left" Text="Compras mostradas: 0"
-                                           FontSize="12.5" FontWeight="SemiBold" Foreground="#4B6659" VerticalAlignment="Center"/>
+                                           FontSize="12.5" FontWeight="SemiBold" Foreground="#145A4C" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="TxtResumenFooterCompras" DockPanel.Dock="Right"
                                            Text="Total compras filtradas: $0.00"
-                                           FontSize="13.5" FontWeight="ExtraBold" Foreground="#143628" VerticalAlignment="Center"/>
+                                           FontSize="13.5" FontWeight="ExtraBold" Foreground="#071821" VerticalAlignment="Center"/>
                             </DockPanel>
 
                             <!-- Pie Pestaña 3: Top Ventas -->
                             <DockPanel x:Name="FooterTopVentas" Visibility="Collapsed" LastChildFill="False">
                                 <TextBlock x:Name="TxtContadorTopVentas" DockPanel.Dock="Left" Text="Productos con movimiento: 0"
-                                           FontSize="12.5" FontWeight="SemiBold" Foreground="#4B6659" VerticalAlignment="Center"/>
+                                           FontSize="12.5" FontWeight="SemiBold" Foreground="#145A4C" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="TxtResumenFooterTop" DockPanel.Dock="Right"
                                            Text="Ganancia acumulada ranking: $0.00"
-                                           FontSize="13.5" FontWeight="ExtraBold" Foreground="#166D3B" VerticalAlignment="Center"/>
+                                           FontSize="13.5" FontWeight="ExtraBold" Foreground="#145A4C" VerticalAlignment="Center"/>
                             </DockPanel>
 
                             <!-- Pie Pestaña 4: Ventas Cierre -->
                             <DockPanel x:Name="FooterVentasCierre" Visibility="Collapsed" LastChildFill="False">
                                 <TextBlock x:Name="TxtResumenCierrePie" DockPanel.Dock="Left"
                                            Text="Total general del periodo (Efectivo + Banco): $0.00"
-                                           FontSize="12.5" FontWeight="Bold" Foreground="#143628" VerticalAlignment="Center"/>
+                                           FontSize="12.5" FontWeight="Bold" Foreground="#071821" VerticalAlignment="Center"/>
                             </DockPanel>
                         </Grid>
                     </Grid>
@@ -836,7 +836,7 @@
                 <!-- PANEL DERECHO: COMPROBANTE COLAPSABLE (30% AL ABRIR)      -->
                 <!-- ========================================================= -->
                 <Border x:Name="PanelDerechoTicket" Grid.Column="2" Visibility="Collapsed"
-                        Background="#F1F5F1" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="14" Padding="14">
+                        Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="14" Padding="14">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -853,20 +853,20 @@
                                     Click="BtnCerrarVistaTicket_Click"/>
 
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Comprobante" FontSize="15.5" FontWeight="Bold" Foreground="#143628" VerticalAlignment="Center"/>
-                                <Border Background="#DCEBF3" CornerRadius="6" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock x:Name="TxtTipoDocumentoBadge" Text="TICKET" FontSize="11" FontWeight="Bold" Foreground="#1D5B79"/>
+                                <TextBlock Text="Comprobante" FontSize="15.5" FontWeight="Bold" Foreground="#071821" VerticalAlignment="Center"/>
+                                <Border Background="#FFFFFF" CornerRadius="6" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtTipoDocumentoBadge" Text="TICKET" FontSize="11" FontWeight="Bold" Foreground="#145A4C"/>
                                 </Border>
                             </StackPanel>
                         </DockPanel>
 
-                        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#B7CCB9" BorderThickness="1" CornerRadius="10" Padding="14">
+                        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1" CornerRadius="10" Padding="14">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <TextBlock x:Name="TxtVistaPreviaTicket"
                                            FontFamily="Consolas, Courier New"
                                            FontSize="12"
                                            LineHeight="17"
-                                           Foreground="#143628"
+                                           Foreground="#071821"
                                            TextWrapping="Wrap"/>
                             </ScrollViewer>
                         </Border>
@@ -890,14 +890,14 @@
         <!-- ===================================================================== -->
         <!-- MODAL: CANCELACIÓN SEGURA DE VENTA (CLAVE ADMIN + MOTIVO OBLIGATORIO) -->
         <!-- ===================================================================== -->
-        <Grid x:Name="ModalCancelarVenta" Visibility="Collapsed" Background="#660F241B">
-            <Border Background="#F7FAF7" BorderBrush="#9E2F2F" BorderThickness="1.5" CornerRadius="14"
+        <Grid x:Name="ModalCancelarVenta" Visibility="Collapsed" Background="#66071821">
+            <Border Background="#FFFFFF" BorderBrush="#9E2F2F" BorderThickness="1.5" CornerRadius="14"
                     Width="410" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel>
                     <TextBlock Text="Cancelar Venta Seleccionada" FontSize="16" FontWeight="ExtraBold" Foreground="#9E2F2F"/>
                     <TextBlock x:Name="TxtDetalleCancelarVenta"
                                Text="El registro permanecerá en el historial marcado como Cancelada y los productos regresarán al inventario."
-                               FontSize="12.5" Foreground="#143628" TextWrapping="Wrap" Margin="0,6,0,12"/>
+                               FontSize="12.5" Foreground="#071821" TextWrapping="Wrap" Margin="0,6,0,12"/>
 
                     <TextBlock Text="Motivo de cancelación (obligatorio):" Style="{StaticResource EtiquetaCampo}"/>
                     <TextBox x:Name="TxtMotivoCancelacion" Style="{StaticResource CampoTexto}"
@@ -905,7 +905,7 @@
 
                     <TextBlock Text="Clave / PIN de Administrador:" Style="{StaticResource EtiquetaCampo}"/>
                     <PasswordBox x:Name="PwdAdminVenta" Height="36" Padding="10,6" FontSize="14"
-                                 Background="#FFFFFF" BorderBrush="#AEC6B2" BorderThickness="1"
+                                 Background="#FFFFFF" BorderBrush="#A9E5D1" BorderThickness="1"
                                  KeyDown="PwdAdminVenta_KeyDown"/>
 
                     <TextBlock x:Name="TxtErrorCancelarVenta" Visibility="Collapsed" Text="Verifica los datos."

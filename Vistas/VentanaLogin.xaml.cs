@@ -40,20 +40,20 @@ namespace MiPOS.Vistas
         {
             bool enfocado = TxtUsuario.IsKeyboardFocused;
             BorderUsuario.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
-                enfocado ? "#1E4D3B" : "#AEC6B2"));
+                enfocado ? "#145A4C" : "#A9E5D1"));
             BorderUsuario.BorderThickness = new Thickness(enfocado ? 1.8 : 1.2);
             IconoUsuario.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
-                enfocado ? "#1E4D3B" : "#658274"));
+                enfocado ? "#145A4C" : "#1E9B83"));
         }
 
         private void InputPassword_FocusChanged(object sender, RoutedEventArgs e)
         {
             bool enfocado = TxtPassword.IsKeyboardFocused || TxtPasswordVisible.IsKeyboardFocused;
             BorderPassword.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
-                enfocado ? "#1E4D3B" : "#AEC6B2"));
+                enfocado ? "#145A4C" : "#A9E5D1"));
             BorderPassword.BorderThickness = new Thickness(enfocado ? 1.8 : 1.2);
             IconoCandado.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
-                enfocado ? "#1E4D3B" : "#658274"));
+                enfocado ? "#145A4C" : "#1E9B83"));
         }
 
         private void TxtUsuario_TextChanged(object sender, TextChangedEventArgs e)

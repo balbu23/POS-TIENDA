@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using MiPOS.Datos;
@@ -28,16 +28,19 @@ namespace MiPOS.Vistas
         private List<ItemClienteUI> _clientes = new();
         private List<ItemDeudaEnvaseUI> _deudasEnvases = new();
 
-        private ItemProveedorUI? _proveedorEnEdicion;
-        private ItemProveedorUI? _proveedorPagoActivo;
-        private CompraProveedorTicket? _ticketProveedorActivo;
+        private string _filtroVisitaSeleccionado = "TODOS";
+        private string _filtroCategoriaCliente = "TODOS";
 
+        private ItemProveedorUI? _proveedorEnEdicion;
         private ItemClienteUI? _clienteEnEdicion;
-        private ItemClienteUI? _clienteAbonoActivo;
+        private ItemDeudaEnvaseUI? _envaseEnEdicion;
 
         private readonly DatosBitacoraCuentas _bitacora;
-        private static readonly string RutaBitacora = Path.Combine(
-            AppDomain.CurrentDomain.BaseDirectory, "Data", "bitacora_cuentas_envases.json");
+        private int _capasOpacasActivas;
+
+        private const int DiasUmbralLapsoPerdido = 15;
+        private static readonly string RutaBitacora = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data", "bitacora_cuentas_envases.json");
+        private static readonly JsonSerializerOptions OpcionesJson = new() { WriteIndented = true, PropertyNameCaseInsensitive = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
         public static event Action? DeudasEnvasesActualizadas;
 
@@ -46,84 +49,111 @@ namespace MiPOS.Vistas
             InitializeComponent();
             _bitacora = CargarBitacora();
 
-            Loaded += VentanaCuentasEnvases_Loaded;
+            Loaded += (_, _) => RefrescarTodo();
             CatalogoEnvasesService.EnvasesActualizados += OnEnvasesActualizados;
             DeudasEnvasesActualizadas += OnEnvasesActualizados;
-            SincronizacionPosService.ProveedoresActualizados += OnProveedoresActualizadosGlobal;
-            SincronizacionPosService.VentasTurnoActualizadas += OnVentasTurnoActualizadasGlobal;
+            SincronizacionPosService.VentasTurnoActualizadas += OnVentasTurnoActualizadas;
+            SuscribirEventoSincronizacion("ProveedoresActualizados", OnProveedoresActualizados);
 
             Closed += (_, _) =>
             {
                 CatalogoEnvasesService.EnvasesActualizados -= OnEnvasesActualizados;
                 DeudasEnvasesActualizadas -= OnEnvasesActualizados;
-                SincronizacionPosService.ProveedoresActualizados -= OnProveedoresActualizadosGlobal;
-                SincronizacionPosService.VentasTurnoActualizadas -= OnVentasTurnoActualizadasGlobal;
+                SincronizacionPosService.VentasTurnoActualizadas -= OnVentasTurnoActualizadas;
             };
 
             MostrarPestana(1);
         }
 
-        private void VentanaCuentasEnvases_Loaded(object sender, RoutedEventArgs e) => RefrescarTodo();
-
         private void OnEnvasesActualizados() => Dispatcher.Invoke(CargarDeudasEnvases);
-        private void OnProveedoresActualizadosGlobal() => Dispatcher.Invoke(CargarProveedores);
-        private void OnVentasTurnoActualizadasGlobal() => Dispatcher.Invoke(CargarClientes);
+        private void OnProveedoresActualizados() => Dispatcher.Invoke(CargarProveedores);
+        private void OnVentasTurnoActualizadas() => Dispatcher.Invoke(CargarClientes);
 
-        // =========================================================================
-        // API PÚBLICA PARA CONEXIÓN CON COBRO PRINCIPAL (PRODUCTO CON ENVASE SIN VACÍO)
-        // =========================================================================
+        #region API Estática POS
+
         public static void RegistrarDeudaEnvaseCliente(
-            int clienteId,
-            string clienteNombre,
-            int? catalogoEnvaseId,
-            int productoIdBd,
-            string envaseNombre,
-            string descripcion,
-            decimal precioDeposito,
-            decimal cantidadDebida,
-            string? folioTicket = null)
+            int clienteId, string clienteNombre, int? catalogoEnvaseId, int productoIdBd,
+            string envaseNombre, string descripcion, decimal precioDeposito, decimal cantidadDebida, string? folioTicket = null)
         {
             if (cantidadDebida <= 0m) return;
 
             var bitacora = CargarBitacora();
-            bitacora.DeudasEnvasesClientes.Add(new DeudaEnvaseClienteRegistro
+            string folio = string.IsNullOrWhiteSpace(folioTicket) ? $"ENV-{DateTime.Now:yyyyMMdd-HHmmss}" : folioTicket.Trim();
+
+            var reg = new DeudaEnvaseClienteRegistro
             {
                 Id = bitacora.SiguienteIdDeudaEnvase++,
                 ClienteId = clienteId,
-                ClienteNombre = string.IsNullOrWhiteSpace(clienteNombre) ? "Cliente" : clienteNombre.Trim(),
+                ClienteNombre = string.IsNullOrWhiteSpace(clienteNombre) ? "Cliente General" : clienteNombre.Trim(),
                 CatalogoEnvaseId = catalogoEnvaseId,
                 ProductoIdBd = productoIdBd,
                 EnvaseNombre = string.IsNullOrWhiteSpace(envaseNombre) ? "Envase retornable" : envaseNombre.Trim(),
                 Descripcion = string.IsNullOrWhiteSpace(descripcion) ? "Retornable pendiente de entrega" : descripcion.Trim(),
-                PrecioDeposito = precioDeposito,
+                PrecioDeposito = Math.Max(0m, precioDeposito),
                 CantidadDebida = cantidadDebida,
-                FolioTicket = string.IsNullOrWhiteSpace(folioTicket) ? $"VTA-{DateTime.Now:HHmmss}" : folioTicket,
+                FolioTicket = folio,
                 Fecha = DateTime.Now
+            };
+
+            reg.Movimientos.Add(new MovimientoEnvaseRegistro
+            {
+                Id = bitacora.SiguienteIdMovimientoEnvase++,
+                Fecha = DateTime.Now,
+                TipoMovimiento = "Cargo inicial en venta",
+                PiezasAfectadas = cantidadDebida,
+                MontoAfectado = Math.Round(cantidadDebida * reg.PrecioDeposito, 2),
+                Nota = $"Registrado desde ticket {folio}"
             });
 
+            bitacora.DeudasEnvasesClientes.Add(reg);
             GuardarBitacoraEstatica(bitacora);
             DeudasEnvasesActualizadas?.Invoke();
         }
 
-        // =========================================================================
-        // NAVEGACIÓN ENTRE PESTAÑAS
-        // =========================================================================
+        public static void RegistrarCompraProveedor(int proveedorId, string folioTicket, string concepto, decimal totalNota, int diasPlazo = 0, bool pagada = false)
+        {
+            if (proveedorId <= 0 || totalNota <= 0m) return;
+
+            var bitacora = CargarBitacora();
+            DateTime ahora = DateTime.Now;
+            bitacora.ComprasProveedores.Add(new CompraProveedorTicket
+            {
+                Id = bitacora.SiguienteIdCompraProv++,
+                ProveedorId = proveedorId,
+                FolioTicket = string.IsNullOrWhiteSpace(folioTicket) ? $"COMP-{ahora:yyyyMMdd-HHmmss}" : folioTicket.Trim(),
+                Fecha = ahora,
+                Concepto = string.IsNullOrWhiteSpace(concepto) ? "Recepción de mercancía" : concepto.Trim(),
+                Total = totalNota,
+                Abonado = pagada ? totalNota : 0m,
+                DiasPlazo = Math.Max(0, diasPlazo),
+                FechaVencimiento = diasPlazo > 0 ? ahora.AddDays(diasPlazo) : null,
+                FechaLiquidacion = pagada ? ahora : null
+            });
+
+            GuardarBitacoraEstatica(bitacora);
+            NotificarSincronizacionProveedores();
+        }
+
+        #endregion
+
+        #region Navegación, Overlay Opaco y Seguridad de Administrador
+
         private void BtnTabProveedores_Click(object sender, RoutedEventArgs e) => MostrarPestana(1);
         private void BtnTabClientes_Click(object sender, RoutedEventArgs e) => MostrarPestana(2);
         private void BtnTabEnvases_Click(object sender, RoutedEventArgs e) => MostrarPestana(3);
+        private void BtnCerrar_Click(object sender, RoutedEventArgs e) => Close();
 
-        private void MostrarPestana(int numero)
+        private void MostrarPestana(int tab)
         {
-            PanelPestanaProveedores.Visibility = numero == 1 ? Visibility.Visible : Visibility.Collapsed;
-            PanelPestanaClientes.Visibility = numero == 2 ? Visibility.Visible : Visibility.Collapsed;
-            PanelPestanaEnvases.Visibility = numero == 3 ? Visibility.Visible : Visibility.Collapsed;
+            PanelPestanaProveedores.Visibility = tab == 1 ? Visibility.Visible : Visibility.Collapsed;
+            PanelPestanaClientes.Visibility = tab == 2 ? Visibility.Visible : Visibility.Collapsed;
+            PanelPestanaEnvases.Visibility = tab == 3 ? Visibility.Visible : Visibility.Collapsed;
 
             var activo = (Style)FindResource("BotonTabActivo");
             var inactivo = (Style)FindResource("BotonTabInactivo");
-
-            BtnTabProveedores.Style = numero == 1 ? activo : inactivo;
-            BtnTabClientes.Style = numero == 2 ? activo : inactivo;
-            BtnTabEnvases.Style = numero == 3 ? activo : inactivo;
+            BtnTabProveedores.Style = tab == 1 ? activo : inactivo;
+            BtnTabClientes.Style = tab == 2 ? activo : inactivo;
+            BtnTabEnvases.Style = tab == 3 ? activo : inactivo;
         }
 
         private void RefrescarTodo()
@@ -133,208 +163,144 @@ namespace MiPOS.Vistas
             CargarDeudasEnvases();
         }
 
-        // =========================================================================
-        // MODAL DE SEGURIDAD: VALIDACIÓN DE CREDENCIALES DE ADMINISTRADOR
-        // =========================================================================
-        private bool SolicitarAutorizacionAdministrador(string accionDescripcion)
+        private bool? MostrarDialogoConFondoOpaco(Window dlg)
         {
-            var dlg = new Window
+            dlg.Owner = this;
+            dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            _capasOpacasActivas++;
+            OverlayFondoOpaco.Visibility = Visibility.Visible;
+            try
             {
-                Title = "Autorización de Administrador",
-                Width = 410,
-                SizeToContent = SizeToContent.Height,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                ResizeMode = ResizeMode.NoResize,
-                Owner = this,
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DCE6DE")),
-                FontFamily = FontFamily
-            };
-
-            var card = new Border
+                return dlg.ShowDialog();
+            }
+            finally
             {
-                Margin = new Thickness(16),
-                Padding = new Thickness(20),
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F7FAF7")),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B7CCB9")),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(14)
-            };
+                if (--_capasOpacasActivas <= 0)
+                {
+                    _capasOpacasActivas = 0;
+                    OverlayFondoOpaco.Visibility = Visibility.Collapsed;
+                }
+            }
+        }
 
+        private bool SolicitarAutorizacionAdministrador(string titulo, string detalle)
+        {
+            var dlg = CrearVentanaBase("Autorización de Administrador", 420, 0, "#F1F5F1", false);
             var stack = new StackPanel();
-            stack.Children.Add(new TextBlock
-            {
-                Text = "Permiso de Administrador Requerido",
-                FontSize = 16.5,
-                FontWeight = FontWeights.ExtraBold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#143628"))
-            });
-            stack.Children.Add(new TextBlock
-            {
-                Text = accionDescripcion,
-                FontSize = 12.5,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4B6659")),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 3, 0, 14)
-            });
 
-            stack.Children.Add(new TextBlock { Text = "Usuario Administrador *:", Style = (Style)FindResource("EtiquetaCampo") });
-            var txtUser = new TextBox { Style = (Style)FindResource("CampoTexto"), Tag = "Ej. admin", Margin = new Thickness(0, 0, 0, 10) };
+            stack.Children.Add(CrearBadge("SEGURIDAD • CLAVE DE ADMINISTRADOR", "#DCEBF3", "#1D5B79", new Thickness(0, 0, 0, 10)));
+            stack.Children.Add(CrearTexto(titulo, 17.5, FontWeights.ExtraBold, "#143628"));
+            stack.Children.Add(CrearTexto(detalle, 12.5, FontWeights.Normal, "#4A665A", new Thickness(0, 4, 0, 14), true));
+
+            stack.Children.Add(CrearTexto("Usuario Administrador *:", 12, FontWeights.Bold, "#143628", new Thickness(0, 0, 0, 5)));
+            var txtUser = new TextBox { Style = (Style)FindResource("CampoTexto"), Text = "admin", Margin = new Thickness(0, 0, 0, 12) };
             stack.Children.Add(txtUser);
 
-            stack.Children.Add(new TextBlock { Text = "Contraseña *:", Style = (Style)FindResource("EtiquetaCampo") });
-            var borderPass = new Border
-            {
-                Height = 35,
-                Background = Brushes.White,
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#AEC6B2")),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(8, 0, 8, 0)
-            };
-            var txtPass = new PasswordBox { BorderThickness = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center, FontSize = 13.5 };
-            borderPass.Child = txtPass;
-            stack.Children.Add(borderPass);
+            stack.Children.Add(CrearTexto("Clave / PIN de Administrador *:", 12, FontWeights.Bold, "#143628", new Thickness(0, 0, 0, 5)));
+            var borderPin = new Border { Height = 38, Background = BrushHex("#E5F1F8"), BorderBrush = BrushHex("#9CC2D6"), BorderThickness = new Thickness(1.3), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 0, 10, 0) };
+            var txtPin = new PasswordBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center, FontSize = 14, Foreground = BrushHex("#143628") };
+            borderPin.Child = txtPin;
+            stack.Children.Add(borderPin);
 
-            var txtError = new TextBlock
-            {
-                Visibility = Visibility.Collapsed,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A32B2B")),
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 10, 0, 0)
-            };
+            var txtError = CrearTexto("", 12, FontWeights.Bold, "#A32B2B", new Thickness(0, 10, 0, 0), true);
+            txtError.Visibility = Visibility.Collapsed;
             stack.Children.Add(txtError);
 
-            var botones = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Margin = new Thickness(0, 16, 0, 0)
-            };
-
-            var btnCancelar = new Button { Content = "Cancelar", Style = (Style)FindResource("BotonSecundario"), Margin = new Thickness(0, 0, 8, 0) };
-            var btnAutorizar = new Button { Content = "Autorizar", Style = (Style)FindResource("BotonVerde") };
-
             bool autorizado = false;
-
             void Validar()
             {
-                string u = txtUser.Text.Trim();
-                string p = txtPass.Password;
-                if (string.IsNullOrWhiteSpace(u) || string.IsNullOrWhiteSpace(p))
-                {
-                    txtError.Text = "Ingresa usuario y contraseña de administrador.";
-                    txtError.Visibility = Visibility.Visible;
-                    return;
-                }
-
-                var res = _repoUsuarios.ValidarLogin(u, p);
+                var res = _repoUsuarios.ValidarLogin(txtUser.Text.Trim(), txtPin.Password);
                 if (!res.Exitoso || res.Usuario == null)
                 {
-                    txtError.Text = res.Mensaje;
+                    txtError.Text = string.IsNullOrWhiteSpace(res.Mensaje) ? "Credenciales incorrectas." : res.Mensaje;
                     txtError.Visibility = Visibility.Visible;
-                    txtPass.Clear();
-                    txtPass.Focus();
+                    txtPin.Clear();
+                    txtPin.Focus();
                     return;
                 }
 
-                if (!EsUsuarioAdministrador(res.Usuario))
+                bool esAdmin = res.Usuario.NombreUsuario.Equals("admin", StringComparison.OrdinalIgnoreCase) ||
+                               new[] { "Rol", "TipoUsuario", "Perfil", "Nivel" }.Any(p => (LeerProp<string>(res.Usuario, p) ?? "").Contains("Admin", StringComparison.OrdinalIgnoreCase)) ||
+                               LeerProp<bool?>(res.Usuario, "EsAdministrador") == true;
+
+                if (!esAdmin)
                 {
-                    txtError.Text = "El usuario ingresado no tiene privilegios de Administrador.";
+                    txtError.Text = "El usuario ingresado no tiene rol de Administrador.";
                     txtError.Visibility = Visibility.Visible;
-                    txtPass.Clear();
-                    txtUser.Focus();
+                    txtPin.Clear();
                     return;
                 }
 
                 autorizado = true;
-                dlg.DialogResult = true;
                 dlg.Close();
             }
 
+            txtPin.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Validar(); } };
+            var btnCancelar = new Button { Content = "Cancelar", Style = (Style)FindResource("BotonRojoCancelar"), Margin = new Thickness(0, 0, 10, 0) };
+            var btnOk = new Button { Content = "Autorizar", Style = (Style)FindResource("BotonVerde") };
             btnCancelar.Click += (_, _) => dlg.Close();
-            btnAutorizar.Click += (_, _) => Validar();
-            txtUser.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; txtPass.Focus(); } };
-            txtPass.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Validar(); } };
+            btnOk.Click += (_, _) => Validar();
 
+            var botones = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
             botones.Children.Add(btnCancelar);
-            botones.Children.Add(btnAutorizar);
+            botones.Children.Add(btnOk);
             stack.Children.Add(botones);
 
-            card.Child = stack;
-            dlg.Content = card;
-            dlg.Loaded += (_, _) => txtUser.Focus();
-            dlg.ShowDialog();
-
+            dlg.Content = EnvolverEnCard(stack, "#1D5B79", 1.6);
+            dlg.Loaded += (_, _) => txtPin.Focus();
+            MostrarDialogoConFondoOpaco(dlg);
             return autorizado;
         }
 
-        private static bool EsUsuarioAdministrador(Usuario u)
-        {
-            if (u.NombreUsuario.Equals("admin", StringComparison.OrdinalIgnoreCase))
-                return true;
+        #endregion
 
-            foreach (var propName in new[] { "Rol", "TipoUsuario", "Perfil", "Nivel" })
-            {
-                string? val = LeerPropiedad<string>(u, propName);
-                if (!string.IsNullOrWhiteSpace(val) && val.Contains("Admin", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
+        #region Módulo 1: Proveedores (Compras y Plazos)
 
-            bool? esAdmin = LeerPropiedad<bool?>(u, "EsAdministrador");
-            return esAdmin == true;
-        }
-
-        // =========================================================================
-        // 1. PESTAÑA PROVEEDORES (SALDO DINÁMICO POR TICKETS + ALTA/BAJA + PAGO POR TICKET)
-        // =========================================================================
         private void CargarProveedores()
         {
-            var lista = _repo.ObtenerProveedores(incluirInactivos: true);
-            bool bitacoraModificada = false;
+            var lista = _repo.ObtenerProveedores(true);
+            bool cambio = false;
 
             foreach (var p in lista)
             {
-                var ticketsProv = _bitacora.ComprasProveedores.Where(t => t.ProveedorId == p.Id).ToList();
-
-                // Migración automática si el proveedor traía saldo previo en BD sin tickets registrados aún
-                if (ticketsProv.Count == 0 && p.SaldoPendiente > 0m)
+                var tickets = _bitacora.ComprasProveedores.Where(t => t.ProveedorId == p.Id).ToList();
+                if (tickets.Count == 0 && p.SaldoPendiente > 0m)
                 {
-                    var ticketMigrado = new CompraProveedorTicket
+                    int plazo = _bitacora.PlazoDiasPorProveedorId.GetValueOrDefault(p.Id, 0);
+                    var t = new CompraProveedorTicket
                     {
                         Id = _bitacora.SiguienteIdCompraProv++,
                         ProveedorId = p.Id,
                         FolioTicket = $"COMP-{p.Id:D3}-01",
                         Fecha = DateTime.Now,
-                        Concepto = "Compra pendiente registrada",
+                        Concepto = "Saldo inicial registrado",
                         Total = p.SaldoPendiente,
-                        Abonado = 0m
+                        DiasPlazo = plazo,
+                        FechaVencimiento = plazo > 0 ? DateTime.Now.AddDays(plazo) : null
                     };
-                    _bitacora.ComprasProveedores.Add(ticketMigrado);
-                    ticketsProv.Add(ticketMigrado);
-                    bitacoraModificada = true;
+                    _bitacora.ComprasProveedores.Add(t);
+                    tickets.Add(t);
+                    cambio = true;
                 }
 
-                // El saldo pendiente se calcula dinámicamente únicamente desde tickets pendientes
-                decimal saldoDinamico = ticketsProv.Sum(t => t.SaldoPendiente);
-                if (p.SaldoPendiente != saldoDinamico)
+                decimal saldoReal = tickets.Sum(t => t.SaldoPendiente);
+                if (p.SaldoPendiente != saldoReal)
                 {
-                    var resSaldo = _repo.EstablecerSaldoPendienteProveedor(p.Id, saldoDinamico);
-                    if (!resSaldo.Exitoso)
-                        MessageBox.Show(resSaldo.Mensaje, "Sincronización de saldo", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    ActualizarSaldoProveedorEnBd(p, saldoReal);
                 }
-                p.SaldoPendiente = saldoDinamico;
             }
 
-            if (bitacoraModificada)
-                GuardarBitacora();
+            if (cambio) GuardarBitacora();
 
             _proveedores = lista.Select(p =>
             {
-                bool dadoDeBaja = !p.Activo || _bitacora.ProveedoresDadosDeBajaIds.Contains(p.Id);
-                int pendientes = _bitacora.ComprasProveedores.Count(t => t.ProveedorId == p.Id && t.SaldoPendiente > 0m);
-                return new ItemProveedorUI(p, !dadoDeBaja, pendientes);
+                bool activo = p.Activo && !_bitacora.ProveedoresDadosDeBajaIds.Contains(p.Id);
+                var tickets = _bitacora.ComprasProveedores.Where(t => t.ProveedorId == p.Id && t.SaldoPendiente > 0m).ToList();
+                var dias = _bitacora.DiasVisitaPorProveedorId.GetValueOrDefault(p.Id) ?? new List<DayOfWeek>();
+                int plazo = _bitacora.PlazoDiasPorProveedorId.GetValueOrDefault(p.Id, 0);
+                string giro = _bitacora.GiroPorProveedorId.GetValueOrDefault(p.Id) ?? (plazo > 0 ? "Crédito / Distribución" : "Proveedor General");
+
+                return new ItemProveedorUI(p, activo, tickets.Count, dias, plazo, giro);
             }).ToList();
 
             AplicarFiltroProveedores();
@@ -342,40 +308,76 @@ namespace MiPOS.Vistas
 
         private void AplicarFiltroProveedores()
         {
-            if (!IsLoaded || ListaProveedoresControl == null) return;
+            if (!IsLoaded) return;
 
-            string q = (TxtBuscarProveedor?.Text ?? string.Empty).Trim().ToLowerInvariant();
-            string estadoFiltro = ObtenerTextoCombo(CboEstadoProv, "Activos");
-            bool soloConSaldo = ChkSoloProvConSaldo?.IsChecked == true;
+            string q = TxtBuscarProveedor.Text.Trim().ToLowerInvariant();
+            string estado = ObtenerTextoCombo(CboEstadoProv, "Activos");
+            bool soloSaldo = ChkSoloProvConSaldo.IsChecked == true;
 
             var filtrados = _proveedores.Where(p =>
-            {
-                bool estadoOk = estadoFiltro switch
-                {
-                    "Activos" => p.Activo,
-                    "Dados de baja" => !p.Activo,
-                    _ => true
-                };
-
-                bool textoOk = string.IsNullOrEmpty(q)
-                    || (p.Empresa?.ToLowerInvariant().Contains(q) ?? false)
-                    || (p.Nombre?.ToLowerInvariant().Contains(q) ?? false)
-                    || (p.Telefono?.ToLowerInvariant().Contains(q) ?? false);
-
-                bool saldoOk = !soloConSaldo || p.SaldoPendiente > 0m;
-                return estadoOk && textoOk && saldoOk;
-            }).ToList();
+                (estado == "Todos (Alta / Baja)" || (estado == "Activos" ? p.Activo : !p.Activo)) &&
+                CumpleFiltroVisita(p, _filtroVisitaSeleccionado) &&
+                (!soloSaldo || p.TieneSaldoPendiente) &&
+                (string.IsNullOrEmpty(q) || p.Empresa.ToLowerInvariant().Contains(q) || p.Nombre.ToLowerInvariant().Contains(q) ||
+                 p.GiroTexto.ToLowerInvariant().Contains(q) || p.TelefonoTexto.ToLowerInvariant().Contains(q))
+            )
+            .OrderByDescending(p => p.VisitaHoy)
+            .ThenByDescending(p => p.TieneSaldoPendiente)
+            .ThenBy(p => p.Empresa)
+            .ToList();
 
             ListaProveedoresControl.ItemsSource = filtrados;
             TxtSinProveedores.Visibility = filtrados.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-            decimal totalPorPagar = filtrados.Sum(p => p.SaldoPendiente);
-            TxtResumenProveedores.Text = $"{filtrados.Count} proveedores • Por pagar: {totalPorPagar:C2}";
+            TxtResumenProveedores.Text = $"{filtrados.Count} proveedores • Visitan hoy: {_proveedores.Count(p => p.Activo && p.VisitaHoy)} • Por pagar: {filtrados.Sum(p => p.SaldoPendiente):C2}";
         }
+
+        private static bool CumpleFiltroVisita(ItemProveedorUI p, string f) => f switch
+        {
+            "LUN" => p.DiasVisita.Contains(DayOfWeek.Monday),
+            "MAR" => p.DiasVisita.Contains(DayOfWeek.Tuesday),
+            "MIE" => p.DiasVisita.Contains(DayOfWeek.Wednesday),
+            "JUE" => p.DiasVisita.Contains(DayOfWeek.Thursday),
+            "VIE" => p.DiasVisita.Contains(DayOfWeek.Friday),
+            "SAB" => p.DiasVisita.Contains(DayOfWeek.Saturday),
+            "DOM" => p.DiasVisita.Contains(DayOfWeek.Sunday),
+            "CON_PLAZO" => p.PlazoDias > 0,
+            _ => true
+        };
 
         private void TxtBuscarProveedor_TextChanged(object sender, TextChangedEventArgs e) => AplicarFiltroProveedores();
         private void FiltroProveedores_Changed(object sender, RoutedEventArgs e) => AplicarFiltroProveedores();
         private void FiltroProveedores_SelectionChanged(object sender, SelectionChangedEventArgs e) => AplicarFiltroProveedores();
+        private void ChipFiltroVisita_Checked(object sender, RoutedEventArgs e)
+        {
+            if (sender is RadioButton { Tag: string tag }) { _filtroVisitaSeleccionado = tag; AplicarFiltroProveedores(); }
+        }
+
+        private void BtnAbrirAltaProveedor_Click(object sender, RoutedEventArgs e)
+        {
+            if (!SolicitarAutorizacionAdministrador("Alta de Proveedor", "Ingresa la clave de Administrador para desbloquear el formulario de registro.")) return;
+            LimpiarFormProveedor();
+            PanelFormularioProveedor.Visibility = Visibility.Visible;
+            TxtProvEmpresa.Focus();
+        }
+
+        private void BtnCancelarFormProveedor_Click(object sender, RoutedEventArgs e)
+        {
+            LimpiarFormProveedor();
+            PanelFormularioProveedor.Visibility = Visibility.Collapsed;
+        }
+
+        private void LimpiarFormProveedor()
+        {
+            _proveedorEnEdicion = null;
+            TxtTituloFormProv.Text = "Alta de Proveedor";
+            BtnGuardarProveedor.Content = "Guardar Proveedor";
+            TxtProvEmpresa.Clear();
+            TxtProvNombre.Clear();
+            TxtProvGiro.Clear();
+            TxtProvTel.Clear();
+            TxtProvPlazoDias.Text = "0";
+            TglDiaLun.IsChecked = TglDiaMar.IsChecked = TglDiaMie.IsChecked = TglDiaJue.IsChecked = TglDiaVie.IsChecked = TglDiaSab.IsChecked = TglDiaDom.IsChecked = false;
+        }
 
         private void BtnGuardarProveedor_Click(object sender, RoutedEventArgs e)
         {
@@ -383,23 +385,34 @@ namespace MiPOS.Vistas
             if (string.IsNullOrWhiteSpace(empresa))
             {
                 MessageBox.Show("El campo Empresa / Marca es obligatorio.", "Proveedores", MessageBoxButton.OK, MessageBoxImage.Warning);
-                TxtProvEmpresa.Focus();
                 return;
             }
 
+            if (!int.TryParse(TxtProvPlazoDias.Text.Trim(), out int plazoDias) || plazoDias < 0 || plazoDias > 365)
+            {
+                MessageBox.Show("Ingresa un número válido de días de crédito en Plazos (0 a 365).", "Plazos", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var dias = new List<DayOfWeek>();
+            if (TglDiaLun.IsChecked == true) dias.Add(DayOfWeek.Monday);
+            if (TglDiaMar.IsChecked == true) dias.Add(DayOfWeek.Tuesday);
+            if (TglDiaMie.IsChecked == true) dias.Add(DayOfWeek.Wednesday);
+            if (TglDiaJue.IsChecked == true) dias.Add(DayOfWeek.Thursday);
+            if (TglDiaVie.IsChecked == true) dias.Add(DayOfWeek.Friday);
+            if (TglDiaSab.IsChecked == true) dias.Add(DayOfWeek.Saturday);
+            if (TglDiaDom.IsChecked == true) dias.Add(DayOfWeek.Sunday);
+
             string contacto = TxtProvNombre.Text.Trim();
             string tel = TxtProvTel.Text.Trim();
+            string giro = TxtProvGiro.Text.Trim();
+            int provId;
 
             if (_proveedorEnEdicion == null)
             {
-                // Se crea siempre con saldo $0.00; el saldo crece dinámicamente al registrar tickets en "Compras"
-                var res = _repo.CrearProveedor(empresa, contacto, tel, 0m);
-                MessageBox.Show(res.Mensaje, "Proveedores", MessageBoxButton.OK, res.Exitoso ? MessageBoxImage.Information : MessageBoxImage.Warning);
-                if (res.Exitoso)
-                {
-                    LimpiarFormularioProveedor();
-                    CargarProveedores();
-                }
+                var res = CrearProveedorCompatible(empresa, contacto, tel, 0m);
+                if (!res.Exitoso) { MessageBox.Show(res.Mensaje, "Proveedores", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+                provId = _repo.ObtenerProveedores(true).OrderByDescending(x => x.Id).First(x => x.Empresa.Equals(empresa, StringComparison.OrdinalIgnoreCase)).Id;
             }
             else
             {
@@ -407,634 +420,409 @@ namespace MiPOS.Vistas
                 _proveedorEnEdicion.Entidad.Nombre = contacto;
                 _proveedorEnEdicion.Entidad.Telefono = tel;
                 var res = _repo.ActualizarProveedor(_proveedorEnEdicion.Entidad);
-                if (!res.Exitoso)
-                {
-                    MessageBox.Show(res.Mensaje, "Proveedores", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    CargarProveedores();
-                    return;
-                }
-
-                MessageBox.Show($"Datos actualizados para '{empresa}'.", "Proveedores", MessageBoxButton.OK, MessageBoxImage.Information);
-                LimpiarFormularioProveedor();
-                CargarProveedores();
+                if (!res.Exitoso) { MessageBox.Show(res.Mensaje, "Proveedores", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+                provId = _proveedorEnEdicion.Id;
             }
+
+            _bitacora.DiasVisitaPorProveedorId[provId] = dias;
+            _bitacora.PlazoDiasPorProveedorId[provId] = plazoDias;
+            if (!string.IsNullOrWhiteSpace(giro)) _bitacora.GiroPorProveedorId[provId] = giro;
+            else _bitacora.GiroPorProveedorId.Remove(provId);
+
+            GuardarBitacora();
+            BtnCancelarFormProveedor_Click(sender, e);
+            CargarProveedores();
+            NotificarSincronizacionProveedores();
         }
 
         private void BtnEditarProveedorFila_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not FrameworkElement { DataContext: ItemProveedorUI prov }) return;
-
-            if (!SolicitarAutorizacionAdministrador($"Autoriza la edición de datos del proveedor '{prov.Empresa}'."))
-                return;
+            if (!SolicitarAutorizacionAdministrador("Editar Proveedor", $"Autoriza modificar los datos de '{prov.Empresa}'.")) return;
 
             _proveedorEnEdicion = prov;
             TxtTituloFormProv.Text = $"Editar Proveedor: {prov.Empresa}";
             BtnGuardarProveedor.Content = "Guardar Cambios";
-
             TxtProvEmpresa.Text = prov.Empresa;
             TxtProvNombre.Text = prov.Nombre;
+            TxtProvGiro.Text = _bitacora.GiroPorProveedorId.GetValueOrDefault(prov.Id, "");
             TxtProvTel.Text = prov.Telefono;
-            TxtProvEmpresa.Focus();
+            TxtProvPlazoDias.Text = prov.PlazoDias.ToString();
+
+            var set = new HashSet<DayOfWeek>(prov.DiasVisita);
+            TglDiaLun.IsChecked = set.Contains(DayOfWeek.Monday);
+            TglDiaMar.IsChecked = set.Contains(DayOfWeek.Tuesday);
+            TglDiaMie.IsChecked = set.Contains(DayOfWeek.Wednesday);
+            TglDiaJue.IsChecked = set.Contains(DayOfWeek.Thursday);
+            TglDiaVie.IsChecked = set.Contains(DayOfWeek.Friday);
+            TglDiaSab.IsChecked = set.Contains(DayOfWeek.Saturday);
+            TglDiaDom.IsChecked = set.Contains(DayOfWeek.Sunday);
+
+            PanelFormularioProveedor.Visibility = Visibility.Visible;
         }
 
         private void BtnToggleBajaProveedorFila_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not FrameworkElement { DataContext: ItemProveedorUI prov }) return;
-
-            if (!SolicitarAutorizacionAdministrador($"Autoriza cambiar el estado del proveedor '{prov.Empresa}'."))
-                return;
-
-            if (prov.Activo)
-            {
-                if (prov.SaldoPendiente > 0m)
-                {
-                    var rSaldo = MessageBox.Show(
-                        $"El proveedor '{prov.Empresa}' aún tiene un saldo pendiente de {prov.SaldoPendiente:C2}.\n¿Deseas darlo de baja de todos modos?",
-                        "Proveedor con saldo pendiente", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                    if (rSaldo != MessageBoxResult.Yes) return;
-                }
-                else
-                {
-                    var rConf = MessageBox.Show($"¿Dar de baja al proveedor '{prov.Empresa}'?\nPodrás consultarlo y reactivarlo desde el filtro 'Dados de baja'.",
-                        "Baja de Proveedor", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                    if (rConf != MessageBoxResult.Yes) return;
-                }
-            }
+            if (!SolicitarAutorizacionAdministrador(prov.Activo ? "Dar de Baja Proveedor" : "Reactivar Proveedor", $"Autoriza cambiar el estatus de '{prov.Empresa}'.")) return;
 
             bool nuevoEstado = !prov.Activo;
-            var resultadoEstado = _repo.CambiarEstadoProveedor(prov.Id, nuevoEstado);
-            if (!resultadoEstado.Exitoso)
-            {
-                MessageBox.Show(resultadoEstado.Mensaje, "Proveedores", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
+            var res = _repo.CambiarEstadoProveedor(prov.Id, nuevoEstado);
+            if (!res.Exitoso) { MessageBox.Show(res.Mensaje, "Proveedores", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
 
-            if (nuevoEstado)
-                _bitacora.ProveedoresDadosDeBajaIds.Remove(prov.Id);
-            else
-                _bitacora.ProveedoresDadosDeBajaIds.Add(prov.Id);
-
-            if (nuevoEstado)
-                MessageBox.Show($"Proveedor '{prov.Empresa}' reactivado (Alta).", "Alta de Proveedor", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (nuevoEstado) _bitacora.ProveedoresDadosDeBajaIds.Remove(prov.Id);
+            else _bitacora.ProveedoresDadosDeBajaIds.Add(prov.Id);
 
             GuardarBitacora();
             CargarProveedores();
+            NotificarSincronizacionProveedores();
         }
 
-        private void BtnLimpiarProveedor_Click(object sender, RoutedEventArgs e) => LimpiarFormularioProveedor();
-
-        private void LimpiarFormularioProveedor()
-        {
-            _proveedorEnEdicion = null;
-            TxtTituloFormProv.Text = "Alta de Proveedor";
-            BtnGuardarProveedor.Content = "Agregar Proveedor";
-            TxtProvEmpresa.Clear();
-            TxtProvNombre.Clear();
-            TxtProvTel.Clear();
-        }
-
-        // =========================================================================
-        // MODAL "COMPRAS" DE PROVEEDOR Y PAGO POR TICKET ESPECÍFICO
-        // =========================================================================
         private void BtnComprasProveedorFila_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not FrameworkElement { DataContext: ItemProveedorUI prov }) return;
+            if (sender is FrameworkElement { DataContext: ItemProveedorUI prov })
+                AbrirModalTicketsProveedor(prov, soloPlazos: false);
+        }
 
-            var dlg = new Window
-            {
-                Title = $"Compras y Tickets - {prov.Empresa}",
-                Width = 920,
-                Height = 580,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = this,
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DCE6DE")),
-                FontFamily = FontFamily
-            };
+        private void BtnPlazosProveedorFila_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement { DataContext: ItemProveedorUI prov })
+                AbrirModalTicketsProveedor(prov, soloPlazos: true);
+        }
 
-            var card = new Border
-            {
-                Margin = new Thickness(14),
-                Padding = new Thickness(16),
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F1F5F1")),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B7CCB9")),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(14)
-            };
+        private void AbrirModalTicketsProveedor(ItemProveedorUI prov, bool soloPlazos)
+        {
+            string bgVentana = soloPlazos ? "#FAF3EA" : "#F1F5F1";
+            string bordeCard = soloPlazos ? "#E6B87A" : "#CEDCD0";
+            string bgSeccion = soloPlazos ? "#FDF3E7" : "#F7FAF7";
+            string colorTitulo = soloPlazos ? "#9C4E00" : "#143628";
 
-            var grid = new Grid();
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var dlg = CrearVentanaBase(soloPlazos ? $"Plazos y Crédito — {prov.Empresa}" : $"Compras por Pagar — {prov.Empresa}", 1040, 660, bgVentana, true);
+            var grid = CrearGridFilas(GridLength.Auto, new GridLength(12), GridLength.Auto, new GridLength(12), new GridLength(1, GridUnitType.Star), new GridLength(12), GridLength.Auto);
 
-            // Encabezado
             var header = new DockPanel { LastChildFill = false };
-            var info = new StackPanel();
-            info.Children.Add(new TextBlock
-            {
-                Text = $"Compras Registradas — {prov.Empresa}",
-                FontSize = 18,
-                FontWeight = FontWeights.ExtraBold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#143628"))
-            });
-            info.Children.Add(new TextBlock
-            {
-                Text = "Registra tickets de compra a crédito o selecciona un ticket pendiente para abonarlo/liquidarlo.",
-                FontSize = 12,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4B6659"))
-            });
-            DockPanel.SetDock(info, Dock.Left);
-            header.Children.Add(info);
+            var izq = new StackPanel();
+            izq.Children.Add(CrearTexto(soloPlazos ? $"Tickets a Plazos — {prov.Empresa}" : $"Compras por Pagar — {prov.Empresa}", 19, FontWeights.ExtraBold, colorTitulo));
+            izq.Children.Add(CrearTexto(soloPlazos
+                ? $"Ambientación de crédito • Plazo: {prov.PlazoCreditoTexto} • Contacto: {prov.ContactoTexto}"
+                : $"Tickets activos pendientes de liquidación (sin historial permanente) • Contacto: {prov.ContactoTexto}", 12, FontWeights.Normal, "#5A776B", new Thickness(0, 3, 0, 0)));
+            DockPanel.SetDock(izq, Dock.Left);
+            header.Children.Add(izq);
 
-            var txtSaldoHeader = new TextBlock
-            {
-                Text = $"Saldo Pendiente Total: {prov.SaldoPendiente:C2}",
-                FontSize = 14.5,
-                FontWeight = FontWeights.ExtraBold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#9C4E00")),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            DockPanel.SetDock(txtSaldoHeader, Dock.Right);
-            header.Children.Add(txtSaldoHeader);
+            var badgeSaldoGlobal = CrearBadge($"Saldo Pendiente: {prov.SaldoPendiente:C2}", "#FAD9D9", "#A32B2B");
+            badgeSaldoGlobal.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(badgeSaldoGlobal, Dock.Right);
+            header.Children.Add(badgeSaldoGlobal);
             Grid.SetRow(header, 0);
             grid.Children.Add(header);
 
-            // Barra de registro rápido de compra (ticket)
-            var boxNuevaCompra = new Border
+            CompraProveedorTicket? ticketSel = null;
+            var panelAbono = new Border
             {
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E6EFE8")),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B7CCB9")),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(12)
-            };
-            var gridCompra = new Grid();
-            gridCompra.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
-            gridCompra.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
-            gridCompra.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            gridCompra.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
-            gridCompra.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
-            gridCompra.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
-            gridCompra.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var txtFolioCompra = new TextBox { Style = (Style)FindResource("CampoTexto"), Tag = "Folio / Nota #", Text = $"FAC-{_bitacora.SiguienteIdCompraProv:D4}" };
-            var txtConceptoCompra = new TextBox { Style = (Style)FindResource("CampoTexto"), Tag = "Descripción / Mercancía surtida..." };
-            var txtTotalCompra = new TextBox { Style = (Style)FindResource("CampoTexto"), Tag = "Total ($)" };
-            var btnAgregarCompra = new Button { Content = "+ Registrar Compra", Style = (Style)FindResource("BotonVerde") };
-            btnAgregarCompra.IsEnabled = prov.Activo;
-            if (!prov.Activo)
-                btnAgregarCompra.ToolTip = "Los proveedores dados de baja conservan su historial y pueden recibir pagos, pero no nuevas compras.";
-
-            Grid.SetColumn(txtFolioCompra, 0);
-            Grid.SetColumn(txtConceptoCompra, 2);
-            Grid.SetColumn(txtTotalCompra, 4);
-            Grid.SetColumn(btnAgregarCompra, 6);
-            gridCompra.Children.Add(txtFolioCompra);
-            gridCompra.Children.Add(txtConceptoCompra);
-            gridCompra.Children.Add(txtTotalCompra);
-            gridCompra.Children.Add(btnAgregarCompra);
-            boxNuevaCompra.Child = gridCompra;
-            Grid.SetRow(boxNuevaCompra, 2);
-            grid.Children.Add(boxNuevaCompra);
-
-            // Lista de tickets de compra
-            var listaTickets = new ListBox
-            {
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                HorizontalContentAlignment = HorizontalAlignment.Stretch
+                Visibility = Visibility.Collapsed,
+                Background = BrushHex(soloPlazos ? "#FDF3E7" : "#F2F8FB"),
+                BorderBrush = BrushHex(soloPlazos ? "#E07A22" : "#1D5B79"),
+                BorderThickness = new Thickness(1.8),
+                CornerRadius = new CornerRadius(11),
+                Padding = new Thickness(16, 12, 16, 14)
             };
 
-            void RefrescarTicketsModal()
+            var stackAbono = new StackPanel();
+            var topAbono = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 10) };
+            var txtTicketInfo = CrearTexto("Ticket: ---", 13.5, FontWeights.ExtraBold, colorTitulo);
+            var txtCajaInfo = CrearTexto($"Efectivo en caja: {ObtenerEfectivoCaja():C2}", 12.5, FontWeights.Bold, "#1D5B79");
+            DockPanel.SetDock(txtTicketInfo, Dock.Left);
+            DockPanel.SetDock(txtCajaInfo, Dock.Right);
+            topAbono.Children.Add(txtTicketInfo);
+            topAbono.Children.Add(txtCajaInfo);
+            stackAbono.Children.Add(topAbono);
+
+            var gForm = CrearGridColumnas(new GridLength(160), new GridLength(12), new GridLength(195), new GridLength(12), new GridLength(1, GridUnitType.Star), new GridLength(12), GridLength.Auto);
+
+            var txtMonto = new TextBox { Style = (Style)FindResource("CampoTexto"), FontWeight = FontWeights.Bold };
+            var cboMetodo = new ComboBox { Height = 38, SelectedIndex = 0 };
+            cboMetodo.Items.Add(new ComboBoxItem { Content = "Efectivo de caja" });
+            cboMetodo.Items.Add(new ComboBoxItem { Content = "Dinero externo" });
+            cboMetodo.Items.Add(new ComboBoxItem { Content = "Transferencia" });
+            var txtNota = new TextBox { Style = (Style)FindResource("CampoTexto") };
+            var btnPagar = new Button { Content = "Confirmar Abono", Style = (Style)FindResource(soloPlazos ? "BotonAmbar" : "BotonVerde"), VerticalAlignment = VerticalAlignment.Bottom };
+
+            AgregarCampoGrid(gForm, 0, "Monto ($) *:", txtMonto);
+            AgregarCampoGrid(gForm, 2, "Método de pago *:", cboMetodo);
+            AgregarCampoGrid(gForm, 4, "Referencia / Nota:", txtNota);
+            Grid.SetColumn(btnPagar, 6);
+            gForm.Children.Add(btnPagar);
+
+            stackAbono.Children.Add(gForm);
+            panelAbono.Child = stackAbono;
+            Grid.SetRow(panelAbono, 2);
+            grid.Children.Add(panelAbono);
+
+            var contLista = new Border { Background = BrushHex(bgSeccion), BorderBrush = BrushHex(bordeCard), BorderThickness = new Thickness(1.2), CornerRadius = new CornerRadius(11), Padding = new Thickness(12) };
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var stackFilas = new StackPanel();
+            scroll.Content = stackFilas;
+            contLista.Child = scroll;
+            Grid.SetRow(contLista, 4);
+            grid.Children.Add(contLista);
+
+            void Refrescar()
             {
-                var tickets = _bitacora.ComprasProveedores
-                    .Where(t => t.ProveedorId == prov.Id)
-                    .OrderByDescending(t => t.SaldoPendiente > 0m)
-                    .ThenByDescending(t => t.Fecha)
+                stackFilas.Children.Clear();
+                var activos = _bitacora.ComprasProveedores
+                    .Where(t => t.ProveedorId == prov.Id && t.SaldoPendiente > 0m)
+                    .Where(t => !soloPlazos || t.EsAPlazos || prov.PlazoDias > 0)
+                    .OrderBy(t => t.FechaVencimiento ?? t.Fecha)
                     .ToList();
 
-                listaTickets.Items.Clear();
-                foreach (var t in tickets)
+                ((TextBlock)badgeSaldoGlobal.Child).Text = $"Saldo Pendiente: {activos.Sum(t => t.SaldoPendiente):C2}";
+
+                if (activos.Count == 0)
                 {
-                    bool pendiente = t.SaldoPendiente > 0m;
-                    var rowCard = new Border
-                    {
-                        Background = Brushes.White,
-                        BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pendiente ? "#E5B978" : "#C4D6C8")),
-                        BorderThickness = new Thickness(1),
-                        CornerRadius = new CornerRadius(9),
-                        Padding = new Thickness(12, 9, 12, 9),
-                        Margin = new Thickness(0, 0, 0, 6)
-                    };
-
-                    var rowGrid = new Grid();
-                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
-                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
-                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
-                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
-                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-                    rowGrid.Children.Add(ColTexto(t.FolioTicket, 0, true, "#143628"));
-                    rowGrid.Children.Add(ColTexto(t.Fecha.ToString("dd/MM/yyyy HH:mm"), 1, false, "#4B6659"));
-                    rowGrid.Children.Add(ColTexto(t.Concepto, 2, false, "#143628"));
-                    rowGrid.Children.Add(ColTexto($"Total: {t.Total:C2}", 3, false, "#4B6659"));
-                    rowGrid.Children.Add(ColTexto(pendiente ? $"Pendiente: {t.SaldoPendiente:C2}" : "Pagado", 4, true, pendiente ? "#A32B2B" : "#166D3B"));
-
-                    if (pendiente)
-                    {
-                        var btnPagarTicket = new Button
-                        {
-                            Content = "Seleccionar para Pagar",
-                            Style = (Style)FindResource("BotonFilaVerde")
-                        };
-                        var ticketCapturado = t;
-                        btnPagarTicket.Click += (_, _) =>
-                        {
-                            AbrirPanelAbonoParaTicketProveedor(prov, ticketCapturado);
-                            dlg.Close();
-                        };
-                        Grid.SetColumn(btnPagarTicket, 5);
-                        rowGrid.Children.Add(btnPagarTicket);
-                    }
-
-                    rowCard.Child = rowGrid;
-                    listaTickets.Items.Add(rowCard);
+                    stackFilas.Children.Add(CrearTexto(soloPlazos ? "No hay tickets a plazos pendientes." : "No hay tickets pendientes por pagar.", 14, FontWeights.SemiBold, "#5A776B", new Thickness(0, 32, 0, 0), false, HorizontalAlignment.Center));
+                    return;
                 }
 
-                decimal nuevoTotalProv = tickets.Sum(x => x.SaldoPendiente);
-                txtSaldoHeader.Text = $"Saldo Pendiente Total: {nuevoTotalProv:C2}";
+                foreach (var t in activos)
+                {
+                    int diasPlazo = t.DiasPlazo > 0 ? t.DiasPlazo : prov.PlazoDias;
+                    DateTime? vence = t.FechaVencimiento ?? (diasPlazo > 0 ? t.Fecha.AddDays(diasPlazo) : null);
+                    int diff = vence.HasValue ? (int)(vence.Value.Date - DateTime.Now.Date).TotalDays : 0;
+                    string estadoPlazo = !vence.HasValue ? "Contado" : (diff < 0 ? $"Vencido hace {Math.Abs(diff)} d" : (diff == 0 ? "Vence hoy" : $"Vence en {diff} d"));
+
+                    var fila = new Border { Background = Brushes.White, BorderBrush = BrushHex("#E5A3A3"), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(9), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+                    var rGrid = CrearGridColumnas(new GridLength(160), new GridLength(1.4, GridUnitType.Star), new GridLength(165), new GridLength(120), new GridLength(125), GridLength.Auto);
+
+                    var spFolio = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                    spFolio.Children.Add(CrearTexto(t.FolioTicket, 13.5, FontWeights.ExtraBold, soloPlazos ? "#9C4E00" : "#1D5B79"));
+                    spFolio.Children.Add(CrearTexto(t.Fecha.ToString("dd/MM/yyyy"), 11.5, FontWeights.Normal, "#5A776B"));
+                    Grid.SetColumn(spFolio, 0);
+
+                    var tbConc = CrearTexto(t.Concepto, 13, FontWeights.SemiBold, "#143628", default, true);
+                    tbConc.VerticalAlignment = VerticalAlignment.Center;
+                    Grid.SetColumn(tbConc, 1);
+
+                    var badgeVence = CrearBadge(estadoPlazo, diff < 0 ? "#FAD9D9" : (soloPlazos ? "#FDE6C4" : "#DCEBF3"), diff < 0 ? "#A32B2B" : (soloPlazos ? "#9C4E00" : "#1D5B79"));
+                    badgeVence.VerticalAlignment = VerticalAlignment.Center;
+                    Grid.SetColumn(badgeVence, 2);
+
+                    var tbTot = CrearTexto($"Total: {t.Total:C2}", 12.5, FontWeights.SemiBold, "#143628");
+                    tbTot.VerticalAlignment = VerticalAlignment.Center;
+                    Grid.SetColumn(tbTot, 3);
+
+                    var tbSaldo = CrearTexto(t.SaldoPendiente.ToString("C2"), 14, FontWeights.ExtraBold, "#A32B2B");
+                    tbSaldo.VerticalAlignment = VerticalAlignment.Center;
+                    Grid.SetColumn(tbSaldo, 4);
+
+                    var btnAb = new Button { Content = "Abonar", Style = (Style)FindResource(soloPlazos ? "BotonAmbar" : "BotonVerde"), Height = 30, Padding = new Thickness(14, 0, 14, 0) };
+                    btnAb.Click += (_, _) =>
+                    {
+                        if (!SolicitarAutorizacionAdministrador("Autorizar Abono", $"Autoriza abonar al ticket {t.FolioTicket} de '{prov.Empresa}'.")) return;
+                        ticketSel = t;
+                        txtTicketInfo.Text = $"Abonando a: {t.FolioTicket} • Saldo: {t.SaldoPendiente:C2}";
+                        txtCajaInfo.Text = $"Efectivo en caja: {ObtenerEfectivoCaja():C2}";
+                        txtMonto.Text = t.SaldoPendiente.ToString("0.00", CultureInfo.InvariantCulture);
+                        txtNota.Clear();
+                        panelAbono.Visibility = Visibility.Visible;
+                        txtMonto.Focus();
+                    };
+                    Grid.SetColumn(btnAb, 5);
+
+                    rGrid.Children.Add(spFolio);
+                    rGrid.Children.Add(tbConc);
+                    rGrid.Children.Add(badgeVence);
+                    rGrid.Children.Add(tbTot);
+                    rGrid.Children.Add(tbSaldo);
+                    rGrid.Children.Add(btnAb);
+                    fila.Child = rGrid;
+                    stackFilas.Children.Add(fila);
+                }
             }
 
-            btnAgregarCompra.Click += (_, _) =>
+            btnPagar.Click += (_, _) =>
             {
-                string folio = txtFolioCompra.Text.Trim();
-                string concepto = txtConceptoCompra.Text.Trim();
-                if (string.IsNullOrWhiteSpace(folio)) folio = $"FAC-{_bitacora.SiguienteIdCompraProv:D4}";
-                if (string.IsNullOrWhiteSpace(concepto)) concepto = "Compra de mercancía a crédito";
-
-                if (!LeerDecimal(txtTotalCompra.Text, out decimal totalCompra) || totalCompra <= 0m)
+                if (ticketSel == null || !LeerDecimal(txtMonto.Text, out decimal monto) || monto <= 0m || monto > ticketSel.SaldoPendiente)
                 {
-                    MessageBox.Show("Ingresa un monto válido mayor a $0.00 para la compra.", "Compras", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    txtTotalCompra.Focus();
+                    MessageBox.Show("Verifica el monto a abonar.", "Abono a Proveedor", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
-                var nuevaCompra = new CompraProveedorTicket
-                {
-                    Id = _bitacora.SiguienteIdCompraProv++,
-                    ProveedorId = prov.Id,
-                    FolioTicket = folio,
-                    Fecha = DateTime.Now,
-                    Concepto = concepto,
-                    Total = totalCompra,
-                    Abonado = 0m
-                };
+                string metodo = ObtenerTextoCombo(cboMetodo, "Efectivo de caja");
+                string nota = txtNota.Text.Trim();
 
-                var resSaldo = _repo.AumentarSaldoPendienteProveedor(prov.Id, totalCompra);
-                if (!resSaldo.Exitoso)
+                if (metodo == "Dinero externo" && string.IsNullOrWhiteSpace(nota))
                 {
-                    MessageBox.Show(resSaldo.Mensaje, "Compras", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show("Anota el origen del dinero externo en la referencia.", "Dato Requerido", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
-                _bitacora.ComprasProveedores.Add(nuevaCompra);
-                decimal saldoActualizado = _bitacora.ComprasProveedores.Where(x => x.ProveedorId == prov.Id).Sum(x => x.SaldoPendiente);
-                RegistrarBitacoraProveedor(prov.Id, folio, $"Compra registrada: {concepto}", totalCompra, 0m, saldoActualizado);
+                if (metodo == "Efectivo de caja")
+                {
+                    if (monto > ObtenerEfectivoCaja())
+                    {
+                        MessageBox.Show("Efectivo insuficiente en caja.", "Caja", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    RegistrarSalidaCajaCompatible(prov.Id, monto, $"Pago ticket {ticketSel.FolioTicket} ({prov.Empresa}){(string.IsNullOrEmpty(nota) ? "" : $" - {nota}")}");
+                }
 
-                txtTotalCompra.Clear();
-                txtConceptoCompra.Clear();
-                txtFolioCompra.Text = $"FAC-{_bitacora.SiguienteIdCompraProv:D4}";
+                ticketSel.Abonado += monto;
+                if (ticketSel.SaldoPendiente <= 0m) ticketSel.FechaLiquidacion = DateTime.Now;
 
-                RefrescarTicketsModal();
+                decimal saldoGlobal = _bitacora.ComprasProveedores.Where(x => x.ProveedorId == prov.Id).Sum(x => x.SaldoPendiente);
+                ActualizarSaldoProveedorEnBd(prov.Entidad, saldoGlobal);
+                GuardarBitacora();
+
+                ticketSel = null;
+                panelAbono.Visibility = Visibility.Collapsed;
+                Refrescar();
                 CargarProveedores();
+                NotificarSincronizacionProveedores();
             };
-
-            RefrescarTicketsModal();
-            Grid.SetRow(listaTickets, 4);
-            grid.Children.Add(listaTickets);
 
             var btnCerrar = new Button { Content = "Cerrar", Style = (Style)FindResource("BotonSecundario"), HorizontalAlignment = HorizontalAlignment.Right };
             btnCerrar.Click += (_, _) => dlg.Close();
             Grid.SetRow(btnCerrar, 6);
             grid.Children.Add(btnCerrar);
 
-            card.Child = grid;
-            dlg.Content = card;
-            dlg.ShowDialog();
+            Refrescar();
+            dlg.Content = EnvolverEnCard(grid, bordeCard, 1.5);
+            MostrarDialogoConFondoOpaco(dlg);
         }
 
-        private static TextBlock ColTexto(string texto, int col, bool bold, string hexColor)
-        {
-            var tb = new TextBlock
-            {
-                Text = texto,
-                FontSize = 12.5,
-                FontWeight = bold ? FontWeights.Bold : FontWeights.Normal,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hexColor)),
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 0, 8, 0)
-            };
-            Grid.SetColumn(tb, col);
-            return tb;
-        }
+        #endregion
 
-        private void AbrirPanelAbonoParaTicketProveedor(ItemProveedorUI prov, CompraProveedorTicket ticket)
-        {
-            _proveedorPagoActivo = prov;
-            _ticketProveedorActivo = ticket;
+        #region Módulo 2: Clientes (Fiados), Lapso Perdido + WhatsApp y Cuenta Detallada
 
-            TxtProvSeleccionadoNombre.Text = prov.Empresa;
-            TxtTicketProvSeleccionado.Text = $"Ticket: {ticket.FolioTicket}  •  Saldo: {ticket.SaldoPendiente:C2}";
-            TxtAbonoProv.Text = ticket.SaldoPendiente.ToString("0.00", CultureInfo.InvariantCulture);
-            TxtNotaAbonoProv.Clear();
-            CboMetodoAbonoProv.SelectedIndex = 0;
-
-            ActualizarInfoMetodoPagoProveedor();
-            PanelAbonoProveedor.Visibility = Visibility.Visible;
-            TxtAbonoProv.Focus();
-            TxtAbonoProv.SelectAll();
-        }
-
-        private void BtnCerrarPanelAbonoProv_Click(object sender, RoutedEventArgs e)
-        {
-            _proveedorPagoActivo = null;
-            _ticketProveedorActivo = null;
-            PanelAbonoProveedor.Visibility = Visibility.Collapsed;
-        }
-
-        private void CboMetodoAbonoProv_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-            ActualizarInfoMetodoPagoProveedor();
-
-        private void ActualizarInfoMetodoPagoProveedor()
-        {
-            if (TxtImpactoCajaProv == null || LblNotaAbonoProv == null) return;
-
-            string metodo = ObtenerTextoCombo(CboMetodoAbonoProv, "Efectivo de caja");
-            if (metodo == "Efectivo de caja")
-            {
-                decimal disponibleCaja = ObtenerEfectivoDisponibleEnCaja();
-                TxtImpactoCajaProv.Text = $"Efectivo disponible en caja: {disponibleCaja:C2}";
-                LblNotaAbonoProv.Text = "Nota / Referencia (opcional):";
-                TxtNotaAbonoProv.Tag = "Ej. Recibo firmado en mostrador...";
-            }
-            else if (metodo == "Dinero externo")
-            {
-                TxtImpactoCajaProv.Text = "No descuenta de caja • Requiere justificación obligatoria";
-                LblNotaAbonoProv.Text = "Descripción / Origen del dinero externo * (OBLIGATORIO):";
-                TxtNotaAbonoProv.Tag = "Explica de dónde salió el dinero (ej. caja chica dueño, efectivo personal)...";
-            }
-            else
-            {
-                TxtImpactoCajaProv.Text = "Transferencia bancaria • Sin impacto en efectivo de caja";
-                LblNotaAbonoProv.Text = "Referencia / Clave de rastreo (opcional):";
-                TxtNotaAbonoProv.Tag = "Ej. SPEI-90412 o cuenta destino...";
-            }
-        }
-
-        private void BtnAbonoProveedor_Click(object sender, RoutedEventArgs e)
-        {
-            if (_proveedorPagoActivo == null || _ticketProveedorActivo == null)
-            {
-                MessageBox.Show("Haz clic en 'Compras' de un proveedor y selecciona un ticket pendiente.", "Proveedores", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            if (!LeerDecimal(TxtAbonoProv.Text, out decimal monto) || monto <= 0m)
-            {
-                MessageBox.Show("Ingresa un monto válido mayor a $0.00.", "Proveedores", MessageBoxButton.OK, MessageBoxImage.Warning);
-                TxtAbonoProv.Focus();
-                return;
-            }
-
-            if (monto > _ticketProveedorActivo.SaldoPendiente)
-            {
-                MessageBox.Show($"El monto ({monto:C2}) no puede exceder el saldo pendiente del ticket {_ticketProveedorActivo.FolioTicket} ({_ticketProveedorActivo.SaldoPendiente:C2}).",
-                    "Monto excedido", MessageBoxButton.OK, MessageBoxImage.Warning);
-                TxtAbonoProv.Focus();
-                TxtAbonoProv.SelectAll();
-                return;
-            }
-
-            string metodo = ObtenerTextoCombo(CboMetodoAbonoProv, "Efectivo de caja");
-            string nota = TxtNotaAbonoProv.Text.Trim();
-
-            // Validación 1: Efectivo de caja vs fondos disponibles
-            if (metodo == "Efectivo de caja")
-            {
-                decimal efectivoEnCaja = ObtenerEfectivoDisponibleEnCaja();
-                if (monto > efectivoEnCaja)
-                {
-                    MessageBox.Show(
-                        $"Fondos insuficientes en caja.\n\n" +
-                        $"Efectivo disponible actualmente en caja: {efectivoEnCaja:C2}\n" +
-                        $"Monto que intentas pagar: {monto:C2}\n\n" +
-                        $"Reduce el monto o selecciona 'Dinero externo' / 'Transferencia'.",
-                        "Insuficiencia de efectivo en caja", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    TxtAbonoProv.Focus();
-                    TxtAbonoProv.SelectAll();
-                    return;
-                }
-            }
-            // Validación 2: Dinero externo exige nota/descripción obligatoria
-            else if (metodo == "Dinero externo" && string.IsNullOrWhiteSpace(nota))
-            {
-                MessageBox.Show("Para pagos con 'Dinero externo' es obligatorio describir cómo o de dónde salió el dinero.",
-                    "Descripción obligatoria", MessageBoxButton.OK, MessageBoxImage.Warning);
-                TxtNotaAbonoProv.Focus();
-                return;
-            }
-
-            string folioPago = $"PAG-{_bitacora.SiguienteFolioPago:D4}";
-            var confirm = MessageBox.Show(
-                $"¿Confirmar pago al ticket {_ticketProveedorActivo.FolioTicket}?\n\n" +
-                $"Proveedor: {_proveedorPagoActivo.Empresa}\n" +
-                $"Monto: {monto:C2}\n" +
-                $"Método: {metodo}" +
-                (metodo == "Efectivo de caja" ? "\n\nEste importe se descontará del efectivo en caja." : ""),
-                "Confirmar Pago de Ticket", MessageBoxButton.YesNo, MessageBoxImage.Question);
-
-            if (confirm != MessageBoxResult.Yes) return;
-
-            int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
-            string metodoRepo = metodo == "Efectivo de caja" ? "Efectivo" : metodo;
-            var resultadoPago = _repo.RegistrarAbonoProveedor(_proveedorPagoActivo.Id, monto, metodoRepo, usuarioId);
-            if (!resultadoPago.Exitoso)
-            {
-                MessageBox.Show(resultadoPago.Mensaje, "Error al registrar el pago", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            if (metodo == "Efectivo de caja")
-                RegistrarSalidaEfectivoCaja(monto, $"Pago ticket {_ticketProveedorActivo.FolioTicket} - {_proveedorPagoActivo.Empresa}", usuarioId);
-
-            SincronizacionPosService.RegistrarPagoProveedorReporte(
-                folioPago,
-                _proveedorPagoActivo.Empresa,
-                _ticketProveedorActivo.FolioTicket,
-                monto,
-                metodo,
-                nota);
-
-            _ticketProveedorActivo.Abonado += monto;
-            _bitacora.SiguienteFolioPago++;
-
-            decimal nuevoSaldoProv = _bitacora.ComprasProveedores
-                .Where(t => t.ProveedorId == _proveedorPagoActivo.Id)
-                .Sum(t => t.SaldoPendiente);
-
-            string conceptoBitacora = string.IsNullOrWhiteSpace(nota)
-                ? $"Pago ticket {_ticketProveedorActivo.FolioTicket} ({metodo})"
-                : $"Pago ticket {_ticketProveedorActivo.FolioTicket} ({metodo}) - {nota}";
-
-            RegistrarBitacoraProveedor(_proveedorPagoActivo.Id, folioPago, conceptoBitacora, 0m, monto, nuevoSaldoProv);
-
-            MessageBox.Show($"Pago registrado correctamente.\nFolio: {folioPago}\nSaldo restante del ticket: {_ticketProveedorActivo.SaldoPendiente:C2}",
-                "Pago aplicado", MessageBoxButton.OK, MessageBoxImage.Information);
-
-            BtnCerrarPanelAbonoProv_Click(sender, e);
-            CargarProveedores();
-        }
-
-        // =========================================================================
-        // 2. PESTAÑA CLIENTES (FIADO: ALTA/BAJA, ADMIN AL EDITAR, ABONO POR TICKET)
-        // =========================================================================
         private void CargarClientes()
         {
-            var lista = _repo.ObtenerClientes(incluirInactivos: true);
-            SincronizarTicketsFiadosClientes(lista);
+            var lista = _repo.ObtenerClientes(true);
+            bool cambio = false;
+
+            foreach (var c in lista)
+            {
+                var tickets = _bitacora.VentasFiadasClientes.Where(t => t.ClienteId == c.Id).ToList();
+                if (tickets.Count == 0 && c.SaldoActual > 0m)
+                {
+                    var t = new VentaFiadaClienteTicket
+                    {
+                        Id = _bitacora.SiguienteIdVentaCliente++,
+                        ClienteId = c.Id,
+                        FolioTicket = $"FIA-{c.Id:D3}-01",
+                        FechaCompra = DateTime.Now,
+                        Concepto = "Saldo fiado registrado",
+                        Total = c.SaldoActual
+                    };
+                    _bitacora.VentasFiadasClientes.Add(t);
+                    tickets.Add(t);
+                    cambio = true;
+                }
+
+                decimal saldoReal = tickets.Sum(t => t.SaldoPendiente);
+                if (c.SaldoActual != saldoReal)
+                {
+                    ActualizarSaldoClienteEnBd(c, saldoReal);
+                }
+            }
+
+            if (cambio) GuardarBitacora();
 
             _clientes = lista.Select(c =>
             {
-                bool dadoDeBaja = !c.Activo || _bitacora.ClientesDadosDeBajaIds.Contains(c.Id);
-                int ticketsPend = _bitacora.TicketsFiadosClientes.Count(t => t.ClienteId == c.Id && t.SaldoPendiente > 0m);
-                return new ItemClienteUI(c, !dadoDeBaja, ticketsPend);
+                bool activo = c.Activo && !_bitacora.ClientesDadosDeBajaIds.Contains(c.Id);
+                var pendientes = _bitacora.VentasFiadasClientes.Where(t => t.ClienteId == c.Id && t.SaldoPendiente > 0m).ToList();
+                int plazo = _bitacora.PlazoDiasPorClienteId.GetValueOrDefault(c.Id, DiasUmbralLapsoPerdido);
+                int maxDias = pendientes.Count > 0 ? pendientes.Max(t => Math.Max(0, (int)(DateTime.Now.Date - t.FechaCompra.Date).TotalDays)) : 0;
+                bool lapsoPerdido = pendientes.Any(t => (DateTime.Now.Date - t.FechaCompra.Date).TotalDays >= (t.DiasPlazo > 0 ? t.DiasPlazo : plazo));
+
+                return new ItemClienteUI(c, activo, pendientes.Count, maxDias, plazo, lapsoPerdido);
             }).ToList();
 
             AplicarFiltroClientes();
         }
 
-        private void SincronizarTicketsFiadosClientes(List<Cliente> clientesBd)
-        {
-            bool cambio = false;
-
-            // Convierte cargos históricos de la bitácora que aún no tengan registro en TicketsFiadosClientes
-            foreach (var mov in _bitacora.MovimientosClientes.Where(m => m.Cargo > 0m))
-            {
-                bool existe = _bitacora.TicketsFiadosClientes.Any(t =>
-                    t.ClienteId == mov.ClienteId &&
-                    string.Equals(t.Folio, mov.Folio, StringComparison.OrdinalIgnoreCase));
-
-                if (!existe)
-                {
-                    _bitacora.TicketsFiadosClientes.Add(new TicketFiadoCliente
-                    {
-                        Id = _bitacora.SiguienteIdTicketCliente++,
-                        ClienteId = mov.ClienteId,
-                        Folio = string.IsNullOrWhiteSpace(mov.Folio) ? $"FIA-{_bitacora.SiguienteIdTicketCliente:D4}" : mov.Folio,
-                        Fecha = mov.Fecha,
-                        Concepto = mov.Concepto,
-                        Total = mov.Cargo,
-                        Abonado = 0m
-                    });
-                    cambio = true;
-                }
-            }
-
-            // Si un cliente tiene deuda en BD pero ningún ticket pendiente en bitácora, crea ticket respaldo
-            foreach (var cli in clientesBd)
-            {
-                var ticketsCli = _bitacora.TicketsFiadosClientes.Where(t => t.ClienteId == cli.Id).ToList();
-                decimal sumaPendienteTickets = ticketsCli.Sum(t => t.SaldoPendiente);
-
-                if (cli.SaldoActual > 0m && sumaPendienteTickets == 0m)
-                {
-                    _bitacora.TicketsFiadosClientes.Add(new TicketFiadoCliente
-                    {
-                        Id = _bitacora.SiguienteIdTicketCliente++,
-                        ClienteId = cli.Id,
-                        Folio = $"FIA-{cli.Id:D3}-01",
-                        Fecha = DateTime.Now,
-                        Concepto = "Saldo fiado pendiente",
-                        Total = cli.SaldoActual,
-                        Abonado = 0m
-                    });
-                    cambio = true;
-                }
-            }
-
-            if (cambio)
-                GuardarBitacora();
-        }
-
         private void AplicarFiltroClientes()
         {
-            if (!IsLoaded || ListaClientesControl == null) return;
+            if (!IsLoaded) return;
 
-            string q = (TxtBuscarCliente?.Text ?? string.Empty).Trim().ToLowerInvariant();
-            string estadoFiltro = ObtenerTextoCombo(CboEstadoClientes, "Activos");
-            bool soloConDeuda = ChkSoloClientesDeuda?.IsChecked == true;
+            string q = TxtBuscarCliente.Text.Trim().ToLowerInvariant();
+            string estado = ObtenerTextoCombo(CboEstadoClientes, "Activos");
+            bool soloDeuda = ChkSoloClientesDeuda.IsChecked == true;
+            bool soloLapso = _filtroCategoriaCliente == "LAPSO_PERDIDO";
 
             var filtrados = _clientes.Where(c =>
-            {
-                bool estadoOk = estadoFiltro switch
-                {
-                    "Activos" => c.Activo,
-                    "Dados de baja" => !c.Activo,
-                    _ => true
-                };
-
-                bool textoOk = string.IsNullOrEmpty(q)
-                    || (c.Nombre?.ToLowerInvariant().Contains(q) ?? false)
-                    || (c.Telefono?.ToLowerInvariant().Contains(q) ?? false);
-
-                bool deudaOk = !soloConDeuda || c.SaldoActual > 0m;
-                return estadoOk && textoOk && deudaOk;
-            }).ToList();
+                (estado == "Todos (Alta / Baja)" || (estado == "Activos" ? c.Activo : !c.Activo)) &&
+                (!soloDeuda || c.TieneDeuda) &&
+                (!soloLapso || (c.TieneDeuda && c.EnLapsoPerdido)) &&
+                (string.IsNullOrEmpty(q) || c.Nombre.ToLowerInvariant().Contains(q) || c.TelefonoTexto.ToLowerInvariant().Contains(q))
+            )
+            .OrderByDescending(c => c.EnLapsoPerdido)
+            .ThenByDescending(c => c.SaldoActual)
+            .ThenBy(c => c.Nombre)
+            .ToList();
 
             ListaClientesControl.ItemsSource = filtrados;
             TxtSinClientes.Visibility = filtrados.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-            decimal carteraTotal = filtrados.Sum(c => c.SaldoActual);
-            TxtResumenClientes.Text = $"{filtrados.Count} clientes • Cartera total: {carteraTotal:C2}";
+            TxtResumenClientes.Text = $"{filtrados.Count} clientes • Lapso perdido: {_clientes.Count(c => c.Activo && c.TieneDeuda && c.EnLapsoPerdido)} • Cartera: {filtrados.Sum(c => c.SaldoActual):C2}";
         }
 
         private void TxtBuscarCliente_TextChanged(object sender, TextChangedEventArgs e) => AplicarFiltroClientes();
         private void FiltroClientes_Changed(object sender, RoutedEventArgs e) => AplicarFiltroClientes();
         private void FiltroClientes_SelectionChanged(object sender, SelectionChangedEventArgs e) => AplicarFiltroClientes();
+        private void ChipFiltroClientes_Checked(object sender, RoutedEventArgs e)
+        {
+            if (sender is RadioButton { Tag: string tag }) { _filtroCategoriaCliente = tag; AplicarFiltroClientes(); }
+        }
+
+        private void BtnAbrirAltaCliente_Click(object sender, RoutedEventArgs e)
+        {
+            if (!SolicitarAutorizacionAdministrador("Alta de Cliente (Fiado)", "Ingresa la clave de Administrador para desbloquear el alta de cliente.")) return;
+            LimpiarFormCliente();
+            PanelFormularioCliente.Visibility = Visibility.Visible;
+            TxtCliNombre.Focus();
+        }
+
+        private void BtnCancelarFormCliente_Click(object sender, RoutedEventArgs e)
+        {
+            LimpiarFormCliente();
+            PanelFormularioCliente.Visibility = Visibility.Collapsed;
+        }
+
+        private void LimpiarFormCliente()
+        {
+            _clienteEnEdicion = null;
+            TxtTituloFormCliente.Text = "Alta de Cliente a Crédito";
+            BtnGuardarCliente.Content = "Guardar Cliente";
+            TxtCliNombre.Clear();
+            TxtCliTel.Clear();
+            TxtCliLimite.Text = "500.00";
+            TxtCliPlazoDias.Text = DiasUmbralLapsoPerdido.ToString();
+        }
 
         private void BtnGuardarCliente_Click(object sender, RoutedEventArgs e)
         {
             string nombre = TxtCliNombre.Text.Trim();
             if (string.IsNullOrWhiteSpace(nombre))
             {
-                MessageBox.Show("El nombre completo del cliente es obligatorio.", "Clientes", MessageBoxButton.OK, MessageBoxImage.Warning);
-                TxtCliNombre.Focus();
+                MessageBox.Show("El nombre del cliente es obligatorio.", "Clientes", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             if (!LeerDecimal(TxtCliLimite.Text, out decimal limite) || limite < 0m)
             {
                 MessageBox.Show("Ingresa un límite de crédito válido.", "Clientes", MessageBoxButton.OK, MessageBoxImage.Warning);
-                TxtCliLimite.Focus();
                 return;
             }
 
+            int plazoDias = int.TryParse(TxtCliPlazoDias.Text.Trim(), out int d) && d > 0 ? d : DiasUmbralLapsoPerdido;
             string tel = TxtCliTel.Text.Trim();
+            int cliId;
 
             if (_clienteEnEdicion == null)
             {
-                var res = _repo.CrearCliente(nombre, tel, limite);
-                MessageBox.Show(res.Mensaje, "Clientes", MessageBoxButton.OK, res.Exitoso ? MessageBoxImage.Information : MessageBoxImage.Warning);
-                if (res.Exitoso)
-                {
-                    LimpiarFormularioCliente();
-                    CargarClientes();
-                }
+                var res = CrearClienteCompatible(nombre, tel, limite);
+                if (!res.Exitoso) { MessageBox.Show(res.Mensaje, "Clientes", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+                cliId = _repo.ObtenerClientes(true).OrderByDescending(x => x.Id).First(x => x.Nombre.Equals(nombre, StringComparison.OrdinalIgnoreCase)).Id;
             }
             else
             {
@@ -1042,1021 +830,986 @@ namespace MiPOS.Vistas
                 _clienteEnEdicion.Entidad.Telefono = tel;
                 _clienteEnEdicion.Entidad.LimiteCredito = limite;
                 var res = _repo.ActualizarCliente(_clienteEnEdicion.Entidad);
-                if (!res.Exitoso)
-                {
-                    MessageBox.Show(res.Mensaje, "Clientes", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    CargarClientes();
-                    return;
-                }
-
-                MessageBox.Show($"Datos actualizados para '{nombre}'.", "Clientes", MessageBoxButton.OK, MessageBoxImage.Information);
-                LimpiarFormularioCliente();
-                CargarClientes();
+                if (!res.Exitoso) { MessageBox.Show(res.Mensaje, "Clientes", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+                cliId = _clienteEnEdicion.Id;
             }
+
+            _bitacora.PlazoDiasPorClienteId[cliId] = plazoDias;
+            GuardarBitacora();
+            BtnCancelarFormCliente_Click(sender, e);
+            CargarClientes();
         }
 
         private void BtnEditarClienteFila_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not FrameworkElement { DataContext: ItemClienteUI cli }) return;
-
-            if (!SolicitarAutorizacionAdministrador($"Autoriza la edición de datos o límite de crédito de '{cli.Nombre}'."))
-                return;
+            if (!SolicitarAutorizacionAdministrador("Editar Cliente", $"Autoriza editar los datos de '{cli.Nombre}'.")) return;
 
             _clienteEnEdicion = cli;
             TxtTituloFormCliente.Text = $"Editar Cliente: {cli.Nombre}";
             BtnGuardarCliente.Content = "Guardar Cambios";
-
             TxtCliNombre.Text = cli.Nombre;
             TxtCliTel.Text = cli.Telefono;
             TxtCliLimite.Text = cli.LimiteCredito.ToString("0.00", CultureInfo.InvariantCulture);
-            TxtCliNombre.Focus();
+            TxtCliPlazoDias.Text = cli.DiasPlazoCredito.ToString();
+            PanelFormularioCliente.Visibility = Visibility.Visible;
         }
 
         private void BtnToggleBajaClienteFila_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not FrameworkElement { DataContext: ItemClienteUI cli }) return;
-
-            if (!SolicitarAutorizacionAdministrador($"Autoriza cambiar el estado del cliente '{cli.Nombre}'."))
-                return;
-
-            if (cli.Activo)
-            {
-                if (cli.SaldoActual > 0m)
-                {
-                    var rDeuda = MessageBox.Show(
-                        $"El cliente '{cli.Nombre}' tiene un adeudo vigente de {cli.SaldoActual:C2}.\n¿Deseas darlo de baja de todos modos?",
-                        "Cliente con deuda", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                    if (rDeuda != MessageBoxResult.Yes) return;
-                }
-                else
-                {
-                    var rConf = MessageBox.Show($"¿Dar de baja al cliente '{cli.Nombre}'?\nPodrás consultarlo y reactivarlo desde el filtro 'Dados de baja'.",
-                        "Baja de Cliente", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                    if (rConf != MessageBoxResult.Yes) return;
-                }
-            }
+            if (!SolicitarAutorizacionAdministrador(cli.Activo ? "Dar de Baja Cliente" : "Reactivar Cliente", $"Autoriza cambiar el estatus de '{cli.Nombre}'.")) return;
 
             bool nuevoEstado = !cli.Activo;
-            var resultadoEstado = _repo.CambiarEstadoCliente(cli.Id, nuevoEstado);
-            if (!resultadoEstado.Exitoso)
-            {
-                MessageBox.Show(resultadoEstado.Mensaje, "Clientes", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
+            var res = _repo.CambiarEstadoCliente(cli.Id, nuevoEstado);
+            if (!res.Exitoso) { MessageBox.Show(res.Mensaje, "Clientes", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
 
-            if (nuevoEstado)
-                _bitacora.ClientesDadosDeBajaIds.Remove(cli.Id);
-            else
-                _bitacora.ClientesDadosDeBajaIds.Add(cli.Id);
-
-            if (nuevoEstado)
-                MessageBox.Show($"Cliente '{cli.Nombre}' reactivado (Alta).", "Alta de Cliente", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (nuevoEstado) _bitacora.ClientesDadosDeBajaIds.Remove(cli.Id);
+            else _bitacora.ClientesDadosDeBajaIds.Add(cli.Id);
 
             GuardarBitacora();
             CargarClientes();
         }
 
-        private void BtnLimpiarCliente_Click(object sender, RoutedEventArgs e) => LimpiarFormularioCliente();
-
-        private void LimpiarFormularioCliente()
-        {
-            _clienteEnEdicion = null;
-            TxtTituloFormCliente.Text = "Alta de Cliente a Crédito";
-            BtnGuardarCliente.Content = "Agregar Cliente";
-            TxtCliNombre.Clear();
-            TxtCliTel.Clear();
-            TxtCliLimite.Text = "500.00";
-        }
-
-        // Flujo de Abonos por Ticket específico
         private void BtnAbrirAbonoClienteFila_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not FrameworkElement { DataContext: ItemClienteUI cli }) return;
+            if (!SolicitarAutorizacionAdministrador("Registrar Abono de Cliente", $"Autoriza abonar a un ticket pendiente de '{cli.Nombre}'.")) return;
 
-            var ticketsPendientes = _bitacora.TicketsFiadosClientes
-                .Where(t => t.ClienteId == cli.Id && t.SaldoPendiente > 0m)
-                .OrderBy(t => t.Fecha)
-                .Select(t => new TicketClienteSelectorItem(t))
-                .ToList();
-
-            if (ticketsPendientes.Count == 0 && cli.SaldoActual <= 0m)
+            var pendientes = _bitacora.VentasFiadasClientes.Where(t => t.ClienteId == cli.Id && t.SaldoPendiente > 0m).OrderBy(t => t.FechaCompra).ToList();
+            if (pendientes.Count == 0)
             {
-                MessageBox.Show($"El cliente '{cli.Nombre}' no tiene tickets fiados pendientes de pago.", "Sin adeudo", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show($"'{cli.Nombre}' no tiene tickets pendientes.", "Clientes", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
-            _clienteAbonoActivo = cli;
-            TxtCliSeleccionadoNombre.Text = $"{cli.Nombre}  (Deuda total: {cli.SaldoActual:C2})";
-            CboTicketClienteAbono.ItemsSource = ticketsPendientes;
-            if (ticketsPendientes.Count > 0)
-                CboTicketClienteAbono.SelectedIndex = 0;
-
-            CboMetodoAbonoCliente.SelectedIndex = 0;
-            TxtNotaAbonoCliente.Clear();
-            PanelAbonoCliente.Visibility = Visibility.Visible;
-            TxtMontoAbonoCliente.Focus();
-            TxtMontoAbonoCliente.SelectAll();
-        }
-
-        private void BtnCerrarPanelAbonoCliente_Click(object sender, RoutedEventArgs e)
-        {
-            _clienteAbonoActivo = null;
-            PanelAbonoCliente.Visibility = Visibility.Collapsed;
-        }
-
-        private void CboTicketClienteAbono_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (CboTicketClienteAbono.SelectedItem is TicketClienteSelectorItem sel)
-            {
-                TxtSaldoTicketClienteInfo.Text = $"Saldo del ticket {sel.Ticket.Folio}: {sel.Ticket.SaldoPendiente:C2}";
-                TxtMontoAbonoCliente.Text = sel.Ticket.SaldoPendiente.ToString("0.00", CultureInfo.InvariantCulture);
-            }
-            else
-            {
-                TxtSaldoTicketClienteInfo.Text = "Saldo del ticket: $0.00";
-                TxtMontoAbonoCliente.Text = "0.00";
-            }
-        }
-
-        private void BtnConfirmarAbonoCliente_Click(object sender, RoutedEventArgs e)
-        {
-            if (_clienteAbonoActivo == null) return;
-
-            if (CboTicketClienteAbono.SelectedItem is not TicketClienteSelectorItem sel)
-            {
-                MessageBox.Show("Selecciona el ticket pendiente al que se aplicará el abono.", "Abono a cliente", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            if (!LeerDecimal(TxtMontoAbonoCliente.Text, out decimal monto) || monto <= 0m)
-            {
-                MessageBox.Show("Ingresa un monto válido mayor a $0.00.", "Abono a cliente", MessageBoxButton.OK, MessageBoxImage.Warning);
-                TxtMontoAbonoCliente.Focus();
-                return;
-            }
-
-            if (monto > sel.Ticket.SaldoPendiente)
-            {
-                MessageBox.Show($"El abono ({monto:C2}) no puede superar el saldo pendiente del ticket {sel.Ticket.Folio} ({sel.Ticket.SaldoPendiente:C2}).",
-                    "Monto excedido", MessageBoxButton.OK, MessageBoxImage.Warning);
-                TxtMontoAbonoCliente.Focus();
-                TxtMontoAbonoCliente.SelectAll();
-                return;
-            }
-
-            string metodo = ObtenerTextoCombo(CboMetodoAbonoCliente, "Efectivo");
-            string nota = TxtNotaAbonoCliente.Text.Trim();
-            int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
-
-            var res = _repo.RegistrarMovimientoCliente(
-                _clienteAbonoActivo.Id,
-                "Abono",
-                monto,
-                $"Abono a ticket {sel.Ticket.Folio} ({metodo})",
-                usuarioId);
-            if (!res.Exitoso)
-            {
-                MessageBox.Show(res.Mensaje, "Abono a cliente", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            sel.Ticket.Abonado += monto;
-            string folioAbono = $"ABO-{_bitacora.SiguienteFolioAbonoCliente:D4}";
-            _bitacora.SiguienteFolioAbonoCliente++;
-
-            decimal nuevoSaldoCliente = Math.Max(0m, _clienteAbonoActivo.SaldoActual - monto);
-            string concepto = string.IsNullOrWhiteSpace(nota)
-                ? $"Abono ({metodo}) a ticket {sel.Ticket.Folio}"
-                : $"Abono ({metodo}) a {sel.Ticket.Folio} - {nota}";
-
-            RegistrarBitacoraCliente(_clienteAbonoActivo.Id, folioAbono, concepto, 0m, monto, nuevoSaldoCliente);
-            SincronizacionPosService.RegistrarFiadoLiquidadoReporte(
-                folioAbono,
-                _clienteAbonoActivo.Nombre,
-                sel.Ticket.Folio,
-                monto,
-                metodo,
-                sel.Ticket.SaldoPendiente <= 0m);
-
-            MessageBox.Show(
-                $"Abono aplicado al ticket {sel.Ticket.Folio}.\n" +
-                $"Saldo restante del ticket: {sel.Ticket.SaldoPendiente:C2}" +
-                (metodo == "Efectivo" ? "\nEl ingreso se sumó al Efectivo en Caja del turno actual." : ""),
-                "Abono registrado", MessageBoxButton.OK, MessageBoxImage.Information);
-
-            BtnCerrarPanelAbonoCliente_Click(sender, e);
-            CargarClientes();
-        }
-
-        private void BtnEstadoCuentaClienteFila_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is not FrameworkElement { DataContext: ItemClienteUI cli }) return;
-
-            var movimientos = _bitacora.MovimientosClientes
-                .Where(m => m.ClienteId == cli.Id)
-                .OrderBy(m => m.Fecha)
-                .ToList();
-
-            var dlg = new Window
-            {
-                Title = $"Estado de Cuenta - {cli.Nombre}",
-                Width = 900,
-                Height = 560,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = this,
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DCE6DE")),
-                FontFamily = FontFamily
-            };
-
-            var card = new Border
-            {
-                Margin = new Thickness(14),
-                Padding = new Thickness(16),
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F1F5F1")),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B7CCB9")),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(14)
-            };
-
-            var grid = new Grid();
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(12) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(12) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var dlg = CrearVentanaBase($"Abonar por Ticket — {cli.Nombre}", 880, 580, "#F1F5F1", true);
+            var grid = CrearGridFilas(GridLength.Auto, new GridLength(12), GridLength.Auto, new GridLength(12), new GridLength(1, GridUnitType.Star), new GridLength(12), GridLength.Auto);
 
             var header = new DockPanel { LastChildFill = false };
-            var info = new StackPanel();
-            info.Children.Add(new TextBlock
-            {
-                Text = $"Estado de Cuenta: {cli.Nombre}",
-                FontSize = 18,
-                FontWeight = FontWeights.ExtraBold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#143628"))
-            });
-            info.Children.Add(new TextBlock
-            {
-                Text = $"Tel/Ref: {cli.TelefonoTexto}  •  Límite: {cli.LimiteCredito:C2}  •  Disponible: {cli.CreditoDisponible:C2}",
-                FontSize = 12.5,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4B6659"))
-            });
-            DockPanel.SetDock(info, Dock.Left);
-            header.Children.Add(info);
-
-            var badgeDeuda = new Border
-            {
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(cli.SaldoActual > 0 ? "#FAD9D9" : "#D6F2E1")),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(14, 6, 14, 6),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            badgeDeuda.Child = new TextBlock
-            {
-                Text = $"Adeudo Actual: {cli.SaldoActual:C2}",
-                FontSize = 14,
-                FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(cli.SaldoActual > 0 ? "#A32B2B" : "#166D3B"))
-            };
+            header.Children.Add(CrearTexto($"Abonar por Ticket — {cli.Nombre}", 18.5, FontWeights.ExtraBold, "#143628"));
+            var badgeDeuda = CrearBadge($"Deuda Total: {cli.SaldoActual:C2}", "#FAD9D9", "#A32B2B");
             DockPanel.SetDock(badgeDeuda, Dock.Right);
             header.Children.Add(badgeDeuda);
             Grid.SetRow(header, 0);
             grid.Children.Add(header);
 
-            var listaMovs = new ListBox
-            {
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                HorizontalContentAlignment = HorizontalAlignment.Stretch
-            };
+            VentaFiadaClienteTicket ticketSel = pendientes[0];
+            var panelCap = new Border { Background = BrushHex("#F2F8FB"), BorderBrush = BrushHex("#1D5B79"), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(11), Padding = new Thickness(14) };
+            var stackCap = new StackPanel();
+            var txtSel = CrearTexto($"Ticket seleccionado: {ticketSel.FolioTicket} • Saldo: {ticketSel.SaldoPendiente:C2}", 13, FontWeights.Bold, "#1D5B79", new Thickness(0, 0, 0, 8));
+            stackCap.Children.Add(txtSel);
 
-            foreach (var m in movimientos)
+            var gCap = CrearGridColumnas(new GridLength(160), new GridLength(12), new GridLength(175), new GridLength(12), new GridLength(1, GridUnitType.Star), new GridLength(12), GridLength.Auto);
+            var txtMonto = new TextBox { Style = (Style)FindResource("CampoTexto"), Text = ticketSel.SaldoPendiente.ToString("0.00", CultureInfo.InvariantCulture), FontWeight = FontWeights.Bold };
+            var cboMetodo = new ComboBox { Height = 38, SelectedIndex = 0 };
+            cboMetodo.Items.Add(new ComboBoxItem { Content = "Efectivo" });
+            cboMetodo.Items.Add(new ComboBoxItem { Content = "Transferencia" });
+            var txtNota = new TextBox { Style = (Style)FindResource("CampoTexto") };
+            var btnAplicar = new Button { Content = "Aplicar Abono", Style = (Style)FindResource("BotonVerde"), VerticalAlignment = VerticalAlignment.Bottom };
+
+            AgregarCampoGrid(gCap, 0, "Monto ($) *:", txtMonto);
+            AgregarCampoGrid(gCap, 2, "Método:", cboMetodo);
+            AgregarCampoGrid(gCap, 4, "Nota:", txtNota);
+            Grid.SetColumn(btnAplicar, 6);
+            gCap.Children.Add(btnAplicar);
+            stackCap.Children.Add(gCap);
+            panelCap.Child = stackCap;
+            Grid.SetRow(panelCap, 2);
+            grid.Children.Add(panelCap);
+
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var stackList = new StackPanel();
+            scroll.Content = stackList;
+            Grid.SetRow(scroll, 4);
+            grid.Children.Add(scroll);
+
+            void Refrescar()
             {
-                var row = new Border
+                stackList.Children.Clear();
+                var act = _bitacora.VentasFiadasClientes.Where(t => t.ClienteId == cli.Id && t.SaldoPendiente > 0m).OrderBy(t => t.FechaCompra).ToList();
+                ((TextBlock)badgeDeuda.Child).Text = $"Deuda Total: {act.Sum(t => t.SaldoPendiente):C2}";
+
+                foreach (var t in act)
                 {
-                    Background = Brushes.White,
-                    BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#C4D6C8")),
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(10, 7, 10, 7),
-                    Margin = new Thickness(0, 0, 0, 5)
-                };
-                var rg = new Grid();
-                rg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
-                rg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(105) });
-                rg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                rg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
-                rg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(105) });
-                rg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(115) });
+                    int dias = Math.Max(0, (int)(DateTime.Now.Date - t.FechaCompra.Date).TotalDays);
+                    var card = new Border { Background = Brushes.White, BorderBrush = BrushHex("#E5A3A3"), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 7), Cursor = Cursors.Hand };
+                    var rG = CrearGridColumnas(new GridLength(150), new GridLength(1, GridUnitType.Star), new GridLength(145), new GridLength(115), GridLength.Auto);
+                    rG.Children.Add(Col(CrearTexto($"{t.FolioTicket} ({t.FechaCompra:dd/MM/yyyy})", 12.5, FontWeights.Bold, "#1D5B79"), 0));
+                    rG.Children.Add(Col(CrearTexto(t.Concepto, 12.5, FontWeights.Normal, "#143628"), 1));
+                    rG.Children.Add(Col(CrearTexto($"{dias} días de atraso", 12, FontWeights.Bold, "#9C4E00"), 2));
+                    rG.Children.Add(Col(CrearTexto(t.SaldoPendiente.ToString("C2"), 13.5, FontWeights.ExtraBold, "#A32B2B"), 3));
 
-                rg.Children.Add(ColTexto(m.FechaTexto, 0, false, "#4B6659"));
-                rg.Children.Add(ColTexto(m.Folio, 1, true, "#143628"));
-                rg.Children.Add(ColTexto(m.Concepto, 2, false, "#143628"));
-                rg.Children.Add(ColTexto(m.Cargo > 0 ? $"+{m.Cargo:C2}" : "-", 3, m.Cargo > 0, "#A32B2B"));
-                rg.Children.Add(ColTexto(m.Abono > 0 ? $"-{m.Abono:C2}" : "-", 4, m.Abono > 0, "#166D3B"));
-                rg.Children.Add(ColTexto($"Saldo: {m.SaldoResultante:C2}", 5, true, "#143628"));
-                row.Child = rg;
-                listaMovs.Items.Add(row);
+                    var btnSel = new Button { Content = "Seleccionar", Style = (Style)FindResource("BotonFilaMini") };
+                    btnSel.Click += (_, _) =>
+                    {
+                        ticketSel = t;
+                        txtSel.Text = $"Ticket seleccionado: {t.FolioTicket} • Saldo: {t.SaldoPendiente:C2}";
+                        txtMonto.Text = t.SaldoPendiente.ToString("0.00", CultureInfo.InvariantCulture);
+                    };
+                    rG.Children.Add(Col(btnSel, 4));
+                    card.Child = rG;
+                    stackList.Children.Add(card);
+                }
             }
 
-            Grid.SetRow(listaMovs, 2);
-            grid.Children.Add(listaMovs);
+            btnAplicar.Click += (_, _) =>
+            {
+                if (!LeerDecimal(txtMonto.Text, out decimal abono) || abono <= 0m || abono > ticketSel.SaldoPendiente)
+                {
+                    MessageBox.Show("Monto inválido o mayor al saldo del ticket.", "Abono", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
 
-            var pie = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var btnImprimir = new Button { Content = "Imprimir Estado de Cuenta", Style = (Style)FindResource("BotonAzul"), Margin = new Thickness(0, 0, 10, 0) };
-            btnImprimir.Click += (_, _) => ImprimirEstadoCuentaCliente(cli, movimientos);
+                RegistrarAbonoClienteCompatible(cli.Id, abono, $"Abono ticket {ticketSel.FolioTicket} ({ObtenerTextoCombo(cboMetodo, "Efectivo")})");
 
+                ticketSel.Abonado += abono;
+                if (ticketSel.SaldoPendiente <= 0m) ticketSel.FechaPagoFinal = DateTime.Now;
+
+                decimal saldoCli = _bitacora.VentasFiadasClientes.Where(t => t.ClienteId == cli.Id).Sum(t => t.SaldoPendiente);
+                ActualizarSaldoClienteEnBd(cli.Entidad, saldoCli);
+                GuardarBitacora();
+
+                var sig = _bitacora.VentasFiadasClientes.FirstOrDefault(t => t.ClienteId == cli.Id && t.SaldoPendiente > 0m);
+                if (sig != null)
+                {
+                    ticketSel = sig;
+                    txtSel.Text = $"Ticket seleccionado: {ticketSel.FolioTicket} • Saldo: {ticketSel.SaldoPendiente:C2}";
+                    txtMonto.Text = ticketSel.SaldoPendiente.ToString("0.00", CultureInfo.InvariantCulture);
+                }
+
+                Refrescar();
+                CargarClientes();
+                SincronizacionPosService.NotificarVentasTurnoActualizadas();
+            };
+
+            var btnCerrar = new Button { Content = "Cerrar", Style = (Style)FindResource("BotonSecundario"), HorizontalAlignment = HorizontalAlignment.Right };
+            btnCerrar.Click += (_, _) => dlg.Close();
+            Grid.SetRow(btnCerrar, 6);
+            grid.Children.Add(btnCerrar);
+
+            Refrescar();
+            dlg.Content = EnvolverEnCard(grid, "#CEDCD0", 1.5);
+            MostrarDialogoConFondoOpaco(dlg);
+        }
+
+        private void BtnEstadoCuentaClienteFila_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement { DataContext: ItemClienteUI cli }) return;
+            if (!SolicitarAutorizacionAdministrador("Estado de Cuenta Detallado", $"Autoriza consultar los tickets y tiempos de pago de '{cli.Nombre}'.")) return;
+
+            var dlg = CrearVentanaBase($"Cuenta Detallada — {cli.Nombre}", 1040, 640, "#F1F5F1", true);
+            var grid = CrearGridFilas(GridLength.Auto, new GridLength(12), new GridLength(1, GridUnitType.Star), new GridLength(12), GridLength.Auto);
+
+            var header = new DockPanel { LastChildFill = false };
+            var izq = new StackPanel();
+            izq.Children.Add(CrearTexto($"Estado de Cuenta — {cli.Nombre}", 19, FontWeights.ExtraBold, "#143628"));
+            izq.Children.Add(CrearTexto("Desglose por ticket mostrando los días exactos transcurridos desde la compra hasta su pago", 12, FontWeights.Normal, "#1D5B79", new Thickness(0, 3, 0, 0)));
+            DockPanel.SetDock(izq, Dock.Left);
+            header.Children.Add(izq);
+
+            var badgeDeuda = CrearBadge($"Deuda: {cli.SaldoActual:C2} / Límite: {cli.LimiteCredito:C2}", cli.TieneDeuda ? "#FAD9D9" : "#DCE6DE", cli.TieneDeuda ? "#A32B2B" : "#166D3B");
+            DockPanel.SetDock(badgeDeuda, Dock.Right);
+            header.Children.Add(badgeDeuda);
+            Grid.SetRow(header, 0);
+            grid.Children.Add(header);
+
+            var cont = new Border { Background = BrushHex("#F7FAF7"), BorderBrush = BrushHex("#CEDCD0"), BorderThickness = new Thickness(1.2), CornerRadius = new CornerRadius(11), Padding = new Thickness(12) };
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var stack = new StackPanel();
+            scroll.Content = stack;
+            cont.Child = scroll;
+            Grid.SetRow(cont, 2);
+            grid.Children.Add(cont);
+
+            var tickets = _bitacora.VentasFiadasClientes.Where(t => t.ClienteId == cli.Id).OrderByDescending(t => t.SaldoPendiente > 0m).ThenByDescending(t => t.FechaCompra).ToList();
+            foreach (var t in tickets)
+            {
+                bool pendiente = t.SaldoPendiente > 0m;
+                DateTime fin = pendiente ? DateTime.Now : (t.FechaPagoFinal ?? DateTime.Now);
+                int dias = Math.Max(0, (int)(fin.Date - t.FechaCompra.Date).TotalDays);
+                string textoDias = pendiente ? $"{dias} días sin liquidar (hasta hoy)" : $"Pagado en {dias} {(dias == 1 ? "día" : "días")}";
+
+                var card = new Border { Background = Brushes.White, BorderBrush = BrushHex(pendiente ? "#E5A3A3" : "#CEDCD0"), BorderThickness = new Thickness(pendiente ? 1.5 : 1), CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 7) };
+                var rG = CrearGridColumnas(new GridLength(145), new GridLength(1.2, GridUnitType.Star), new GridLength(130), new GridLength(130), new GridLength(200), new GridLength(110));
+                rG.Children.Add(Col(CrearTexto(t.FolioTicket, 13, FontWeights.Bold, "#1D5B79"), 0));
+                rG.Children.Add(Col(CrearTexto(t.Concepto, 12.5, FontWeights.Normal, "#143628"), 1));
+                rG.Children.Add(Col(CrearTexto($"Compra: {t.FechaCompra:dd/MM/yyyy}", 11.5, FontWeights.Normal, "#4A665A"), 2));
+                rG.Children.Add(Col(CrearTexto(pendiente ? "Pago: Pendiente" : $"Pago: {t.FechaPagoFinal:dd/MM/yyyy}", 11.5, FontWeights.SemiBold, pendiente ? "#A32B2B" : "#166D3B"), 3));
+                rG.Children.Add(Col(CrearBadge(textoDias, pendiente ? "#FAD9D9" : "#DCE6DE", pendiente ? "#A32B2B" : "#166D3B"), 4));
+                rG.Children.Add(Col(CrearTexto(pendiente ? t.SaldoPendiente.ToString("C2") : $"Pagado ({t.Total:C2})", 12.5, FontWeights.ExtraBold, pendiente ? "#A32B2B" : "#166D3B"), 5));
+                card.Child = rG;
+                stack.Children.Add(card);
+            }
+
+            var footer = new DockPanel { LastChildFill = false };
+            if (cli.TieneDeuda)
+            {
+                var btnWa = new Button { Content = "Recordar por WhatsApp", Style = (Style)FindResource("BotonVerde") };
+                btnWa.Click += (_, _) => EnviarRecordatorioWhatsApp(cli);
+                DockPanel.SetDock(btnWa, Dock.Left);
+                footer.Children.Add(btnWa);
+            }
             var btnCerrar = new Button { Content = "Cerrar", Style = (Style)FindResource("BotonSecundario") };
             btnCerrar.Click += (_, _) => dlg.Close();
+            DockPanel.SetDock(btnCerrar, Dock.Right);
+            footer.Children.Add(btnCerrar);
+            Grid.SetRow(footer, 4);
+            grid.Children.Add(footer);
 
-            pie.Children.Add(btnImprimir);
-            pie.Children.Add(btnCerrar);
-            Grid.SetRow(pie, 4);
-            grid.Children.Add(pie);
-
-            card.Child = grid;
-            dlg.Content = card;
-            dlg.ShowDialog();
+            dlg.Content = EnvolverEnCard(grid, "#CEDCD0", 1.5);
+            MostrarDialogoConFondoOpaco(dlg);
         }
 
-        private static void ImprimirEstadoCuentaCliente(ItemClienteUI cli, List<RegistroCuentaMov> movimientos)
+        private void BtnAbrirLapsoPerdido_Click(object sender, RoutedEventArgs e)
         {
-            var pd = new PrintDialog();
-            if (pd.ShowDialog() != true) return;
+            var vencidos = _clientes.Where(c => c.Activo && c.TieneDeuda && c.EnLapsoPerdido).OrderByDescending(c => c.MaxDiasAtraso).ToList();
+            var dlg = CrearVentanaBase("Lapso Perdido — Clientes con Adeudos Vencidos", 980, 600, "#FAF3EA", true);
+            var grid = CrearGridFilas(GridLength.Auto, new GridLength(12), new GridLength(1, GridUnitType.Star), new GridLength(12), GridLength.Auto);
 
-            var doc = new FlowDocument
+            var header = new DockPanel { LastChildFill = false };
+            header.Children.Add(CrearTexto("Lapso Perdido • Recuperación de Cartera", 19, FontWeights.ExtraBold, "#9C4E00"));
+            var badge = CrearBadge($"{vencidos.Count} clientes • Total: {vencidos.Sum(c => c.SaldoActual):C2}", "#FAD9D9", "#A32B2B");
+            DockPanel.SetDock(badge, Dock.Right);
+            header.Children.Add(badge);
+            Grid.SetRow(header, 0);
+            grid.Children.Add(header);
+
+            var cont = new Border { Background = BrushHex("#FDF3E7"), BorderBrush = BrushHex("#E6B87A"), BorderThickness = new Thickness(1.2), CornerRadius = new CornerRadius(11), Padding = new Thickness(12) };
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var stack = new StackPanel();
+            scroll.Content = stack;
+            cont.Child = scroll;
+            Grid.SetRow(cont, 2);
+            grid.Children.Add(cont);
+
+            if (vencidos.Count == 0)
             {
-                PagePadding = new Thickness(40),
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 12
-            };
-
-            doc.Blocks.Add(new Paragraph(new Run("ESTADO DE CUENTA DE CLIENTE"))
+                stack.Children.Add(CrearTexto("No hay clientes en Lapso Perdido actualmente.", 14, FontWeights.Bold, "#166D3B", new Thickness(0, 36, 0, 0), false, HorizontalAlignment.Center));
+            }
+            else
             {
-                FontSize = 18,
-                FontWeight = FontWeights.Bold,
-                Margin = new Thickness(0, 0, 0, 6)
-            });
+                foreach (var c in vencidos)
+                {
+                    var card = new Border { Background = Brushes.White, BorderBrush = BrushHex("#E5A3A3"), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(9), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+                    var rG = CrearGridColumnas(new GridLength(1.4, GridUnitType.Star), new GridLength(140), new GridLength(150), new GridLength(125), GridLength.Auto);
+                    rG.Children.Add(Col(CrearTexto(c.Nombre, 14, FontWeights.ExtraBold, "#143628"), 0));
+                    rG.Children.Add(Col(CrearTexto(c.TelefonoTexto, 12.5, FontWeights.Normal, "#4A665A"), 1));
+                    rG.Children.Add(Col(CrearBadge($"{c.MaxDiasAtraso} días de atraso", "#FAD9D9", "#A32B2B"), 2));
+                    rG.Children.Add(Col(CrearTexto(c.SaldoActual.ToString("C2"), 14, FontWeights.ExtraBold, "#A32B2B"), 3));
 
-            doc.Blocks.Add(new Paragraph(new Run(
-                $"Cliente: {cli.Nombre}\n" +
-                $"Teléfono / Referencia: {cli.TelefonoTexto}\n" +
-                $"Fecha de emisión: {DateTime.Now:dd/MM/yyyy HH:mm}\n" +
-                $"Límite de crédito: {cli.LimiteCredito:C2}   |   Adeudo actual: {cli.SaldoActual:C2}   |   Disponible: {cli.CreditoDisponible:C2}"))
-            {
-                Margin = new Thickness(0, 0, 0, 14)
-            });
-
-            var tabla = new Table { CellSpacing = 0 };
-            foreach (double w in new[] { 110d, 85d, 220d, 80d, 80d, 85d })
-                tabla.Columns.Add(new TableColumn { Width = new GridLength(w) });
-
-            var rg = new TableRowGroup();
-            var headerRow = new TableRow { Background = Brushes.LightGray };
-            foreach (var h in new[] { "Fecha", "Folio", "Detalle", "Cargo", "Abono", "Saldo" })
-                headerRow.Cells.Add(new TableCell(new Paragraph(new Run(h)) { FontWeight = FontWeights.Bold }) { Padding = new Thickness(4) });
-            rg.Rows.Add(headerRow);
-
-            foreach (var m in movimientos)
-            {
-                var r = new TableRow();
-                r.Cells.Add(new TableCell(new Paragraph(new Run(m.FechaTexto))) { Padding = new Thickness(4) });
-                r.Cells.Add(new TableCell(new Paragraph(new Run(m.Folio))) { Padding = new Thickness(4) });
-                r.Cells.Add(new TableCell(new Paragraph(new Run(m.Concepto))) { Padding = new Thickness(4) });
-                r.Cells.Add(new TableCell(new Paragraph(new Run(m.Cargo.ToString("C2")))) { Padding = new Thickness(4) });
-                r.Cells.Add(new TableCell(new Paragraph(new Run(m.Abono.ToString("C2")))) { Padding = new Thickness(4) });
-                r.Cells.Add(new TableCell(new Paragraph(new Run(m.SaldoResultante.ToString("C2")))) { Padding = new Thickness(4) });
-                rg.Rows.Add(r);
+                    var btnWa = new Button { Content = "Recordar por WhatsApp", Style = (Style)FindResource("BotonVerde"), Height = 32 };
+                    btnWa.Click += (_, _) => EnviarRecordatorioWhatsApp(c);
+                    rG.Children.Add(Col(btnWa, 4));
+                    card.Child = rG;
+                    stack.Children.Add(card);
+                }
             }
 
-            tabla.RowGroups.Add(rg);
-            doc.Blocks.Add(tabla);
-            pd.PrintDocument(((IDocumentPaginatorSource)doc).DocumentPaginator, $"Estado_Cuenta_{cli.Nombre}");
+            var btnCerrar = new Button { Content = "Cerrar", Style = (Style)FindResource("BotonSecundario"), HorizontalAlignment = HorizontalAlignment.Right };
+            btnCerrar.Click += (_, _) => dlg.Close();
+            Grid.SetRow(btnCerrar, 4);
+            grid.Children.Add(btnCerrar);
+
+            dlg.Content = EnvolverEnCard(grid, "#E6B87A", 1.5);
+            MostrarDialogoConFondoOpaco(dlg);
         }
 
-        // =========================================================================
-        // 3. PESTAÑA CONTROL DE ENVASES (DEUDAS POR CLIENTE Y MODAL "CORTAR")
-        // =========================================================================
+        private void BtnRecordarWhatsAppClienteFila_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement { DataContext: ItemClienteUI cli }) EnviarRecordatorioWhatsApp(cli);
+        }
+
+        private void EnviarRecordatorioWhatsApp(ItemClienteUI cli)
+        {
+            string tel = new((cli.Telefono ?? "").Where(char.IsDigit).ToArray());
+            if (tel.Length < 10)
+            {
+                MessageBox.Show($"'{cli.Nombre}' no tiene un teléfono a 10 dígitos registrado.", "WhatsApp", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (tel.Length == 10) tel = "52" + tel;
+
+            var pendientes = _bitacora.VentasFiadasClientes.Where(t => t.ClienteId == cli.Id && t.SaldoPendiente > 0m).ToList();
+            string folios = pendientes.Count > 0 ? string.Join(", ", pendientes.Select(t => $"{t.FolioTicket} ({t.SaldoPendiente:C2})")) : "Cuenta pendiente";
+            int dias = pendientes.Count > 0 ? pendientes.Max(t => Math.Max(0, (int)(DateTime.Now.Date - t.FechaCompra.Date).TotalDays)) : cli.MaxDiasAtraso;
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"Hola *{cli.Nombre}*, esperamos que estés muy bien.");
+            sb.AppendLine("Te compartimos un recordatorio cordial sobre tu saldo pendiente en nuestra tienda:");
+            sb.AppendLine($"• *Folio(s):* {folios}");
+            sb.AppendLine($"• *Días transcurridos:* {dias} días");
+            sb.AppendLine($"• *Saldo total a liquidar:* {cli.SaldoActual:C2}");
+            sb.Append("Quedamos a tus órdenes cuando gustes pasar a abonar o liquidar. ¡Gracias por tu preferencia!");
+
+            string url = $"https://wa.me/{tel}?text={Uri.EscapeDataString(sb.ToString())}";
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            }
+            catch
+            {
+                Clipboard.SetText(sb.ToString());
+                MessageBox.Show("Mensaje copiado al portapapeles para enviar por WhatsApp.", "WhatsApp", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+
+        #endregion
+
+        #region Módulo 3: Control de Envases (Unificado)
+
         private void CargarDeudasEnvases()
         {
-            var activas = _bitacora.DeudasEnvasesClientes
-                .Where(d => d.CantidadDebida > 0m)
-                .OrderByDescending(d => d.Fecha)
+            _deudasEnvases = _bitacora.DeudasEnvasesClientes
+                .Where(d => d.Activo && !d.EstaDadoDeBaja)
+                .Select(d => new ItemDeudaEnvaseUI(d))
+                .OrderByDescending(d => d.TienePendiente)
+                .ThenByDescending(d => d.Fecha)
                 .ToList();
 
-            _deudasEnvases = activas.Select(d => new ItemDeudaEnvaseUI(d)).ToList();
             AplicarFiltroEnvases();
         }
 
         private void AplicarFiltroEnvases()
         {
-            if (!IsLoaded || ListaDeudasEnvasesControl == null) return;
+            if (!IsLoaded) return;
 
-            string q = (TxtBuscarEnvase?.Text ?? string.Empty).Trim().ToLowerInvariant();
-            var filtrados = string.IsNullOrEmpty(q)
-                ? _deudasEnvases
-                : _deudasEnvases.Where(d =>
-                    d.EnvaseNombre.ToLowerInvariant().Contains(q) ||
-                    d.ClienteNombre.ToLowerInvariant().Contains(q) ||
-                    d.Descripcion.ToLowerInvariant().Contains(q)).ToList();
+            string q = TxtBuscarEnvase.Text.Trim().ToLowerInvariant();
+            string estado = ObtenerTextoCombo(CboEstadoEnvases, "Pendientes");
+
+            var filtrados = _deudasEnvases.Where(d =>
+                (estado == "Todos" || (estado == "Pendientes" && d.TienePendiente) || (estado == "Liquidados / Devueltos" && !d.TienePendiente)) &&
+                (string.IsNullOrEmpty(q) || d.ClienteNombre.ToLowerInvariant().Contains(q) || d.EnvaseNombre.ToLowerInvariant().Contains(q) || d.FolioTicket.ToLowerInvariant().Contains(q))
+            ).ToList();
 
             ListaDeudasEnvasesControl.ItemsSource = filtrados;
             TxtSinEnvasesDebidos.Visibility = filtrados.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-            decimal totalPiezas = filtrados.Sum(d => d.CantidadDebida);
-            decimal valorTotal = filtrados.Sum(d => d.ValorAcumulado);
-
-            TxtTotalVaciosTienda.Text = $"{totalPiezas:0.##} pzas";
-            TxtValorTotalDepositos.Text = $"{valorTotal:C2}";
+            TxtTotalVaciosTienda.Text = $"{_deudasEnvases.Where(d => d.TienePendiente).Sum(d => d.PiezasPendientes):0.##} pzas";
+            TxtValorTotalDepositos.Text = _deudasEnvases.Where(d => d.TienePendiente).Sum(d => d.ValorAcumulado).ToString("C2");
         }
 
         private void TxtBuscarEnvase_TextChanged(object sender, TextChangedEventArgs e) => AplicarFiltroEnvases();
+        private void FiltroEnvases_SelectionChanged(object sender, SelectionChangedEventArgs e) => AplicarFiltroEnvases();
 
-        private void BtnCortarEnvaseFila_Click(object sender, RoutedEventArgs e)
+        private void BtnAbrirAltaEnvase_Click(object sender, RoutedEventArgs e)
+        {
+            if (!SolicitarAutorizacionAdministrador("Registrar Envase Retornable", "Autoriza desbloquear el registro de envases retornables.")) return;
+            LimpiarFormEnvase();
+            PanelFormularioEnvase.Visibility = Visibility.Visible;
+            TxtEnvCliente.Focus();
+        }
+
+        private void BtnCancelarFormEnvase_Click(object sender, RoutedEventArgs e)
+        {
+            LimpiarFormEnvase();
+            PanelFormularioEnvase.Visibility = Visibility.Collapsed;
+        }
+
+        private void LimpiarFormEnvase()
+        {
+            _envaseEnEdicion = null;
+            TxtTituloFormEnvase.Text = "Registro de Envase Retornable";
+            BtnGuardarEnvase.Content = "Guardar Registro";
+            TxtEnvCliente.Clear();
+            TxtEnvNombre.Clear();
+            TxtEnvDescripcion.Clear();
+            TxtEnvCantidad.Text = "1";
+            TxtEnvPrecioDeposito.Text = "10.00";
+        }
+
+        private void BtnGuardarEnvase_Click(object sender, RoutedEventArgs e)
+        {
+            string cli = TxtEnvCliente.Text.Trim();
+            string env = TxtEnvNombre.Text.Trim();
+            if (string.IsNullOrWhiteSpace(cli) || string.IsNullOrWhiteSpace(env))
+            {
+                MessageBox.Show("Cliente y Envase son obligatorios.", "Envases", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (!LeerDecimal(TxtEnvCantidad.Text, out decimal cant) || cant <= 0m || !LeerDecimal(TxtEnvPrecioDeposito.Text, out decimal precio) || precio < 0m)
+            {
+                MessageBox.Show("Verifica cantidad y precio de depósito.", "Envases", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (_envaseEnEdicion == null)
+            {
+                RegistrarDeudaEnvaseCliente(0, cli, null, 0, env, TxtEnvDescripcion.Text.Trim(), precio, cant);
+                var recargada = CargarBitacora();
+                _bitacora.DeudasEnvasesClientes.Clear();
+                _bitacora.DeudasEnvasesClientes.AddRange(recargada.DeudasEnvasesClientes);
+                _bitacora.SiguienteIdDeudaEnvase = recargada.SiguienteIdDeudaEnvase;
+                _bitacora.SiguienteIdMovimientoEnvase = recargada.SiguienteIdMovimientoEnvase;
+            }
+            else
+            {
+                _envaseEnEdicion.Registro.ClienteNombre = cli;
+                _envaseEnEdicion.Registro.EnvaseNombre = env;
+                _envaseEnEdicion.Registro.Descripcion = TxtEnvDescripcion.Text.Trim();
+                _envaseEnEdicion.Registro.CantidadDebida = cant;
+                _envaseEnEdicion.Registro.PrecioDeposito = precio;
+                GuardarBitacora();
+            }
+
+            BtnCancelarFormEnvase_Click(sender, e);
+            CargarDeudasEnvases();
+            DeudasEnvasesActualizadas?.Invoke();
+        }
+
+        private void BtnAbonarDevolverEnvaseFila_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not FrameworkElement { DataContext: ItemDeudaEnvaseUI item }) return;
+            if (!SolicitarAutorizacionAdministrador("Abonar / Devolver Envase", $"Autoriza registrar devolución o pago de '{item.EnvaseNombre}' ({item.ClienteNombre}).")) return;
+            if (!item.TienePendiente) { MessageBox.Show("Este envase ya está liquidado.", "Envases", MessageBoxButton.OK, MessageBoxImage.Information); return; }
 
-            var deuda = item.Registro;
-            var dlg = new Window
-            {
-                Title = $"Cortar Deuda de Envase — {deuda.ClienteNombre}",
-                Width = 520,
-                SizeToContent = SizeToContent.Height,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                ResizeMode = ResizeMode.NoResize,
-                Owner = this,
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DCE6DE")),
-                FontFamily = FontFamily
-            };
-
-            var card = new Border
-            {
-                Margin = new Thickness(16),
-                Padding = new Thickness(20),
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F7FAF7")),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B7CCB9")),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(14)
-            };
-
+            var dlg = CrearVentanaBase($"Abonar / Devolver — {item.EnvaseNombre}", 480, 0, "#F1F5F1", false);
             var stack = new StackPanel();
-            stack.Children.Add(new TextBlock
+            stack.Children.Add(CrearTexto($"{item.EnvaseNombre} — {item.ClienteNombre}", 17.5, FontWeights.ExtraBold, "#143628"));
+            stack.Children.Add(CrearBadge($"Pendiente: {item.PiezasPendientes:0.##} pzas • Depósito: {item.ValorAcumulado:C2}", "#FDE6C4", "#9C4E00", new Thickness(0, 8, 0, 14)));
+
+            var cboTipo = new ComboBox { Height = 38, SelectedIndex = 0, Margin = new Thickness(0, 0, 0, 12) };
+            cboTipo.Items.Add(new ComboBoxItem { Content = "Devolución física de envases (Piezas)" });
+            cboTipo.Items.Add(new ComboBoxItem { Content = "Pago en efectivo del depósito ($)" });
+            stack.Children.Add(cboTipo);
+
+            var txtVal = new TextBox { Style = (Style)FindResource("CampoTexto"), Text = item.PiezasPendientes.ToString("0.##", CultureInfo.InvariantCulture), FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 12) };
+            cboTipo.SelectionChanged += (_, _) => txtVal.Text = cboTipo.SelectedIndex == 0 ? item.PiezasPendientes.ToString("0.##", CultureInfo.InvariantCulture) : item.ValorAcumulado.ToString("0.00", CultureInfo.InvariantCulture);
+            stack.Children.Add(txtVal);
+
+            var txtNota = new TextBox { Style = (Style)FindResource("CampoTexto") };
+            stack.Children.Add(txtNota);
+
+            var btnCancel = new Button { Content = "Cancelar", Style = (Style)FindResource("BotonRojoCancelar"), Margin = new Thickness(0, 0, 10, 0) };
+            var btnOk = new Button { Content = "Confirmar", Style = (Style)FindResource("BotonVerde") };
+            btnCancel.Click += (_, _) => dlg.Close();
+            btnOk.Click += (_, _) =>
             {
-                Text = "Cortar Deuda de Envase Retornable",
-                FontSize = 17.5,
-                FontWeight = FontWeights.ExtraBold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#143628"))
-            });
-            stack.Children.Add(new TextBlock
-            {
-                Text = $"Cliente: {deuda.ClienteNombre}  •  Envase: {deuda.EnvaseNombre}",
-                FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#164A63")),
-                Margin = new Thickness(0, 3, 0, 12)
-            });
-
-            // Resumen de deuda
-            var resumenBox = new Border
-            {
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FDE6C4")),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E5B978")),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(12, 9, 12, 9),
-                Margin = new Thickness(0, 0, 0, 14)
-            };
-            resumenBox.Child = new TextBlock
-            {
-                Text = $"Cantidad debida: {deuda.CantidadDebida:0.##} pzas   |   Depósito unitario: {deuda.PrecioDeposito:C2}   |   Valor acumulado: {deuda.ValorAcumulado:C2}",
-                FontSize = 12.5,
-                FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#9C4E00")),
-                TextWrapping = TextWrapping.Wrap
-            };
-            stack.Children.Add(resumenBox);
-
-            // Cantidad a cortar + observación
-            var gridCant = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-            gridCant.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
-            gridCant.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
-            gridCant.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            var pCant = new StackPanel();
-            pCant.Children.Add(new TextBlock { Text = "Cantidad a cortar *:", Style = (Style)FindResource("EtiquetaCampo") });
-            var txtCantCortar = new TextBox { Style = (Style)FindResource("CampoTexto"), Text = deuda.CantidadDebida.ToString("0.##", CultureInfo.InvariantCulture) };
-            pCant.Children.Add(txtCantCortar);
-            Grid.SetColumn(pCant, 0);
-
-            var pObs = new StackPanel();
-            pObs.Children.Add(new TextBlock { Text = "Observación (opcional):", Style = (Style)FindResource("EtiquetaCampo") });
-            var txtObsCortar = new TextBox { Style = (Style)FindResource("CampoTexto"), Tag = "Ej. Entregó cartón completo / envase extraviado..." };
-            pObs.Children.Add(txtObsCortar);
-            Grid.SetColumn(pObs, 2);
-
-            gridCant.Children.Add(pCant);
-            gridCant.Children.Add(pObs);
-            stack.Children.Add(gridCant);
-
-            // Opción 1: Devolución física de envases
-            var btnDevolucionFisica = new Button
-            {
-                Content = "1. Devolución física de envases (Saldar sin cobro)",
-                Style = (Style)FindResource("BotonVerde"),
-                Height = 42,
-                Margin = new Thickness(0, 4, 0, 8)
-            };
-
-            // Opción 2: Envases perdidos / Cobrar
-            var btnCobrarPerdidos = new Button
-            {
-                Content = $"2. Envases perdidos / Cobrar depósito ({deuda.ValorAcumulado:C2})",
-                Style = (Style)FindResource("BotonAmbar"),
-                Height = 42,
-                Margin = new Thickness(0, 0, 0, 12)
-            };
-
-            txtCantCortar.TextChanged += (_, _) =>
-            {
-                if (LeerDecimal(txtCantCortar.Text, out decimal c) && c > 0m)
-                    btnCobrarPerdidos.Content = $"2. Envases perdidos / Cobrar depósito ({(c * deuda.PrecioDeposito):C2})";
-            };
-
-            bool ValidarCantidadCortar(out decimal cant)
-            {
-                if (!LeerDecimal(txtCantCortar.Text, out cant) || cant <= 0m || cant % 1m != 0m)
+                if (!LeerDecimal(txtVal.Text, out decimal val) || val <= 0m) return;
+                if (cboTipo.SelectedIndex == 0)
                 {
-                    MessageBox.Show("Ingresa una cantidad entera válida mayor a 0.", "Cortar Envase", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    txtCantCortar.Focus();
-                    return false;
+                    if (val > item.PiezasPendientes) { MessageBox.Show("Supera las piezas pendientes.", "Envases", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+                    item.Registro.CantidadDevuelta += val;
+                    item.Registro.Movimientos.Add(new MovimientoEnvaseRegistro { Id = _bitacora.SiguienteIdMovimientoEnvase++, Fecha = DateTime.Now, TipoMovimiento = "Devolución física", PiezasAfectadas = val, MontoAfectado = Math.Round(val * item.PrecioDeposito, 2), Nota = txtNota.Text.Trim() });
                 }
-                if (cant > deuda.CantidadDebida)
+                else
                 {
-                    MessageBox.Show($"La cantidad ({cant:0}) no puede exceder los envases debidos ({deuda.CantidadDebida:0}).", "Cortar Envase", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    txtCantCortar.Focus();
-                    return false;
+                    if (val > item.ValorAcumulado) { MessageBox.Show("Supera el depósito pendiente.", "Envases", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+                    item.Registro.AbonadoEfectivo += val;
+                    item.Registro.Movimientos.Add(new MovimientoEnvaseRegistro { Id = _bitacora.SiguienteIdMovimientoEnvase++, Fecha = DateTime.Now, TipoMovimiento = "Pago de depósito", PiezasAfectadas = item.PrecioDeposito > 0 ? Math.Round(val / item.PrecioDeposito, 2) : 0, MontoAfectado = val, Nota = txtNota.Text.Trim() });
                 }
-                return true;
-            }
-
-            btnDevolucionFisica.Click += (_, _) =>
-            {
-                if (!ValidarCantidadCortar(out decimal cant)) return;
-
-                int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
-                if (deuda.ProductoIdBd > 0)
-                {
-                    var resultado = _repo.RegistrarMovimientoEnvase(deuda.ProductoIdBd, "DevueltoFisico", cant, usuarioId, deuda.ClienteId);
-                    if (!resultado.Exitoso)
-                    {
-                        MessageBox.Show(resultado.Mensaje, "Cortar Envase", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return;
-                    }
-                }
-
-                if (deuda.CatalogoEnvaseId.HasValue)
-                {
-                    _bitacora.StockVaciosPorCatalogoId.TryGetValue(deuda.CatalogoEnvaseId.Value, out decimal actual);
-                    _bitacora.StockVaciosPorCatalogoId[deuda.CatalogoEnvaseId.Value] = actual + cant;
-                }
-
-                deuda.CantidadDebida -= cant;
-                string obs = txtObsCortar.Text.Trim();
-                _bitacora.MovimientosEnvases.Add(new RegistroEnvaseMov
-                {
-                    Fecha = DateTime.Now,
-                    Envase = $"{deuda.EnvaseNombre} ({deuda.ClienteNombre})",
-                    Tipo = "Devolución física",
-                    Cantidad = cant,
-                    ReembolsoEfectivo = 0m,
-                    Motivo = string.IsNullOrWhiteSpace(obs) ? $"Devolución física de {deuda.ClienteNombre} (sin cobro)" : obs
-                });
 
                 GuardarBitacora();
                 CargarDeudasEnvases();
-                MessageBox.Show($"Devolución física registrada: {cant:0}x {deuda.EnvaseNombre} de '{deuda.ClienteNombre}'.",
-                    "Deuda de envase saldada", MessageBoxButton.OK, MessageBoxImage.Information);
+                DeudasEnvasesActualizadas?.Invoke();
                 dlg.Close();
             };
 
-            btnCobrarPerdidos.Click += (_, _) =>
-            {
-                if (!ValidarCantidadCortar(out decimal cant)) return;
+            var botones = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+            botones.Children.Add(btnCancel);
+            botones.Children.Add(btnOk);
+            stack.Children.Add(botones);
 
-                int usuarioId = SesionActual.UsuarioActivo?.Id ?? 1;
-                decimal importeCobro = cant * deuda.PrecioDeposito;
-
-                if (deuda.ProductoIdBd > 0)
-                {
-                    var resultado = _repo.RegistrarMovimientoEnvase(deuda.ProductoIdBd, "CobradoPerdida", cant, usuarioId, deuda.ClienteId);
-                    if (!resultado.Exitoso)
-                    {
-                        MessageBox.Show(resultado.Mensaje, "Cortar Envase", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return;
-                    }
-                    importeCobro = resultado.MontoCobrado;
-                }
-
-                // Registra ingreso en caja
-                RegistrarIngresoEfectivoCaja(importeCobro, $"Cobro envases perdidos ({cant:0}x {deuda.EnvaseNombre}) - {deuda.ClienteNombre}", usuarioId);
-
-                deuda.CantidadDebida -= cant;
-                string obs = txtObsCortar.Text.Trim();
-                _bitacora.MovimientosEnvases.Add(new RegistroEnvaseMov
-                {
-                    Fecha = DateTime.Now,
-                    Envase = $"{deuda.EnvaseNombre} ({deuda.ClienteNombre})",
-                    Tipo = "Envases perdidos / Cobrado",
-                    Cantidad = cant,
-                    ReembolsoEfectivo = -importeCobro, // Ingreso a caja
-                    Motivo = string.IsNullOrWhiteSpace(obs) ? $"Cobro depósito ({importeCobro:C2}) a {deuda.ClienteNombre}" : obs
-                });
-
-                GuardarBitacora();
-                CargarDeudasEnvases();
-                MessageBox.Show($"Se cobró {importeCobro:C2} por {cant:0}x {deuda.EnvaseNombre} perdidos de '{deuda.ClienteNombre}' y se cerró la deuda.",
-                    "Envases cobrados", MessageBoxButton.OK, MessageBoxImage.Information);
-                dlg.Close();
-            };
-
-            var btnCancelar = new Button { Content = "Cancelar", Style = (Style)FindResource("BotonSecundario"), HorizontalAlignment = HorizontalAlignment.Right };
-            btnCancelar.Click += (_, _) => dlg.Close();
-
-            stack.Children.Add(btnDevolucionFisica);
-            stack.Children.Add(btnCobrarPerdidos);
-            stack.Children.Add(btnCancelar);
-
-            card.Child = stack;
-            dlg.Content = card;
-            dlg.ShowDialog();
+            dlg.Content = EnvolverEnCard(stack, "#1D5B79", 1.6);
+            MostrarDialogoConFondoOpaco(dlg);
         }
 
-        // =========================================================================
-        // CÁLCULO DE EFECTIVO DISPONIBLE EN CAJA Y MOVIMIENTOS DE GAVETA
-        // =========================================================================
-        private decimal ObtenerEfectivoDisponibleEnCaja()
+        private void BtnCuentaEnvaseFila_Click(object sender, RoutedEventArgs e)
         {
-            decimal fondoInicial = 0m;
-            DateTime apertura = DateTime.Today;
+            if (sender is not FrameworkElement { DataContext: ItemDeudaEnvaseUI item }) return;
+            if (!SolicitarAutorizacionAdministrador("Cuenta de Envases", $"Autoriza consultar los movimientos de '{item.EnvaseNombre}'.")) return;
 
-            try
+            var dlg = CrearVentanaBase($"Cuenta de Envases — {item.EnvaseNombre}", 820, 520, "#F1F5F1", true);
+            var grid = CrearGridFilas(GridLength.Auto, new GridLength(12), new GridLength(1, GridUnitType.Star), new GridLength(12), GridLength.Auto);
+
+            grid.Children.Add(CrearTexto($"{item.EnvaseNombre} ({item.ClienteNombre}) • Folio: {item.FolioTicket}", 17.5, FontWeights.ExtraBold, "#143628"));
+
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var stack = new StackPanel();
+            foreach (var m in item.Registro.Movimientos.OrderByDescending(x => x.Fecha))
             {
-                var metodoCorte = _repoVentas.GetType().GetMethods()
-                    .FirstOrDefault(m => m.GetParameters().Length == 0 &&
-                                         (m.Name.Contains("CorteActivo", StringComparison.OrdinalIgnoreCase) ||
-                                          m.Name.Contains("CorteAbierto", StringComparison.OrdinalIgnoreCase)));
-
-                object? corte = metodoCorte?.Invoke(_repoVentas, null);
-                if (corte is CorteCaja cc)
-                {
-                    fondoInicial = cc.MontoInicial;
-                    if (DateTime.TryParse(cc.FechaApertura, out var dt))
-                        apertura = dt;
-                }
+                var c = new Border { Background = BrushHex("#F7FAF7"), BorderBrush = BrushHex("#CEDCD0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 6) };
+                var rG = CrearGridColumnas(new GridLength(145), new GridLength(180), new GridLength(1, GridUnitType.Star), new GridLength(100), new GridLength(100));
+                rG.Children.Add(Col(CrearTexto(m.Fecha.ToString("dd/MM/yyyy HH:mm"), 12, FontWeights.Normal, "#143628"), 0));
+                rG.Children.Add(Col(CrearTexto(m.TipoMovimiento, 12, FontWeights.Bold, "#1D5B79"), 1));
+                rG.Children.Add(Col(CrearTexto(m.Nota, 12, FontWeights.Normal, "#4A665A"), 2));
+                rG.Children.Add(Col(CrearTexto($"{m.PiezasAfectadas:0.##} pzas", 12, FontWeights.Bold, "#143628"), 3));
+                rG.Children.Add(Col(CrearTexto(m.MontoAfectado.ToString("C2"), 12, FontWeights.Bold, "#166D3B"), 4));
+                c.Child = rG;
+                stack.Children.Add(c);
             }
-            catch { }
+            scroll.Content = stack;
+            Grid.SetRow(scroll, 2);
+            grid.Children.Add(scroll);
 
-            decimal ventasEfectivoTurno = 0m;
-            try
-            {
-                var metodoVentas = _repoVentas.GetType().GetMethods()
-                    .FirstOrDefault(m => m.GetParameters().Length == 0 &&
-                                         (m.Name.Contains("Ventas", StringComparison.OrdinalIgnoreCase) ||
-                                          m.Name.Contains("Tickets", StringComparison.OrdinalIgnoreCase)));
+            var btnCerrar = new Button { Content = "Cerrar", Style = (Style)FindResource("BotonSecundario"), HorizontalAlignment = HorizontalAlignment.Right };
+            btnCerrar.Click += (_, _) => dlg.Close();
+            Grid.SetRow(btnCerrar, 4);
+            grid.Children.Add(btnCerrar);
 
-                if (metodoVentas?.Invoke(_repoVentas, null) is System.Collections.IEnumerable listaVentas)
-                {
-                    foreach (var v in listaVentas)
-                    {
-                        bool cancelada = LeerPropiedad<bool?>(v, "Cancelada") ?? false;
-                        if (cancelada) continue;
-
-                        string metodo = LeerPropiedad<string>(v, "MetodoPago") ?? "";
-                        if (!metodo.Contains("Efectivo", StringComparison.OrdinalIgnoreCase)) continue;
-
-                        object? rawFecha = v.GetType().GetProperty("Fecha")?.GetValue(v)
-                                           ?? v.GetType().GetProperty("FechaVenta")?.GetValue(v);
-                        if (rawFecha != null && DateTime.TryParse(rawFecha.ToString(), out var fv) && fv >= apertura)
-                        {
-                            ventasEfectivoTurno += LeerPropiedad<decimal?>(v, "Total") ?? 0m;
-                        }
-                    }
-                }
-            }
-            catch { }
-
-            decimal abonosClientesEf = _bitacora.MovimientosClientes
-                .Where(m => m.Fecha >= apertura && m.Abono > 0m && m.Concepto.Contains("Efectivo", StringComparison.OrdinalIgnoreCase))
-                .Sum(m => m.Abono);
-
-            decimal pagosProveedoresEf = _bitacora.MovimientosProveedores
-                .Where(m => m.Fecha >= apertura && m.Abono > 0m && m.Concepto.Contains("Efectivo", StringComparison.OrdinalIgnoreCase))
-                .Sum(m => m.Abono);
-
-            decimal netosEnvasesEf = _bitacora.MovimientosEnvases
-                .Where(m => m.Fecha >= apertura)
-                .Sum(m => m.ReembolsoEfectivo); // positivo = salida, negativo = ingreso por cobro perdido
-
-            return Math.Max(0m, fondoInicial + ventasEfectivoTurno + abonosClientesEf - pagosProveedoresEf - netosEnvasesEf);
+            dlg.Content = EnvolverEnCard(grid, "#CEDCD0", 1.5);
+            MostrarDialogoConFondoOpaco(dlg);
         }
 
-        private static void RegistrarSalidaEfectivoCaja(decimal monto, string concepto, int usuarioId)
+        private void BtnEditarEnvaseFila_Click(object sender, RoutedEventArgs e)
         {
-            var ops = new RepositorioOperacionesAvanzadas();
-            _ = InvocarMetodoOpcional(ops, "RegistrarRetiroEfectivo", monto, concepto, usuarioId)
-                || InvocarMetodoOpcional(ops, "RegistrarMovimientoCaja", "Retiro", monto, concepto, usuarioId)
-                || InvocarMetodoOpcional(ops, "RegistrarGasto", concepto, monto, usuarioId);
+            if (sender is not FrameworkElement { DataContext: ItemDeudaEnvaseUI item }) return;
+            if (!SolicitarAutorizacionAdministrador("Editar Envase", $"Autoriza editar '{item.EnvaseNombre}'.")) return;
+
+            _envaseEnEdicion = item;
+            TxtTituloFormEnvase.Text = $"Editar Envase: {item.EnvaseNombre}";
+            BtnGuardarEnvase.Content = "Guardar Cambios";
+            TxtEnvCliente.Text = item.ClienteNombre;
+            TxtEnvNombre.Text = item.EnvaseNombre;
+            TxtEnvDescripcion.Text = item.Descripcion;
+            TxtEnvCantidad.Text = item.Registro.CantidadDebida.ToString("0.##", CultureInfo.InvariantCulture);
+            TxtEnvPrecioDeposito.Text = item.PrecioDeposito.ToString("0.00", CultureInfo.InvariantCulture);
+            PanelFormularioEnvase.Visibility = Visibility.Visible;
         }
 
-        private static void RegistrarIngresoEfectivoCaja(decimal monto, string concepto, int usuarioId)
+        private void BtnBajaEnvaseFila_Click(object sender, RoutedEventArgs e)
         {
-            var ops = new RepositorioOperacionesAvanzadas();
-            _ = InvocarMetodoOpcional(ops, "RegistrarIngresoEfectivo", monto, concepto, usuarioId)
-                || InvocarMetodoOpcional(ops, "RegistrarMovimientoCaja", "Ingreso", monto, concepto, usuarioId);
-        }
+            if (sender is not FrameworkElement { DataContext: ItemDeudaEnvaseUI item }) return;
+            if (!SolicitarAutorizacionAdministrador("Dar de Baja Envase", $"Autoriza dar de baja '{item.EnvaseNombre}' ({item.ClienteNombre}).")) return;
 
-        // =========================================================================
-        // UTILIDADES, PERSISTENCIA Y MODELOS DE PRESENTACIÓN
-        // =========================================================================
-        private static bool LeerDecimal(string? texto, out decimal valor)
-        {
-            string limpio = (texto ?? string.Empty).Trim().Replace("$", "").Replace(',', '.');
-            return decimal.TryParse(limpio, NumberStyles.Any, CultureInfo.InvariantCulture, out valor);
-        }
-
-        private static string ObtenerTextoCombo(ComboBox combo, string defecto)
-        {
-            if (combo.SelectedItem is ComboBoxItem cbi)
-                return cbi.Content?.ToString() ?? defecto;
-            return combo.SelectedItem?.ToString() ?? defecto;
-        }
-
-        private static bool InvocarMetodoOpcional(object destino, string nombreMetodo, params object[] args)
-        {
-            try
-            {
-                var metodo = destino.GetType().GetMethods()
-                    .FirstOrDefault(m => m.Name == nombreMetodo && m.GetParameters().Length == args.Length);
-                if (metodo == null) return false;
-                metodo.Invoke(destino, args);
-                return true;
-            }
-            catch { return false; }
-        }
-
-        private static T? LeerPropiedad<T>(object obj, string propName)
-        {
-            var prop = obj.GetType().GetProperty(propName);
-            if (prop == null) return default;
-            var val = prop.GetValue(obj);
-            return val is T typed ? typed : default;
-        }
-
-        private void RegistrarBitacoraProveedor(int provId, string folio, string concepto, decimal cargo, decimal abono, decimal saldo)
-        {
-            _bitacora.MovimientosProveedores.Add(new RegistroCuentaMov
-            {
-                ProveedorId = provId,
-                Fecha = DateTime.Now,
-                Folio = folio,
-                Concepto = concepto,
-                Cargo = cargo,
-                Abono = abono,
-                SaldoResultante = saldo
-            });
+            item.Registro.EstaDadoDeBaja = true;
+            item.Registro.Activo = false;
             GuardarBitacora();
+            CargarDeudasEnvases();
+            DeudasEnvasesActualizadas?.Invoke();
         }
 
-        private void RegistrarBitacoraCliente(int cliId, string folio, string concepto, decimal cargo, decimal abono, decimal saldo)
+        #endregion
+
+        #region Adaptadores Seguros a Repositorios / Servicios MiPOS
+
+        private (bool Exitoso, string Mensaje) CrearProveedorCompatible(string empresa, string contacto, string tel, decimal saldo)
         {
-            _bitacora.MovimientosClientes.Add(new RegistroCuentaMov
+            var m4 = _repo.GetType().GetMethod("CrearProveedor", new[] { typeof(string), typeof(string), typeof(string), typeof(decimal) });
+            if (m4 != null) return ((bool, string))m4.Invoke(_repo, new object[] { empresa, contacto, tel, saldo })!;
+
+            var m3 = _repo.GetType().GetMethod("CrearProveedor", new[] { typeof(string), typeof(string), typeof(string) });
+            if (m3 != null) return ((bool, string))m3.Invoke(_repo, new object[] { empresa, contacto, tel })!;
+
+            return (false, "No se encontró el método CrearProveedor en el repositorio.");
+        }
+
+        private (bool Exitoso, string Mensaje) CrearClienteCompatible(string nombre, string tel, decimal limite)
+        {
+            var m3 = _repo.GetType().GetMethod("CrearCliente", new[] { typeof(string), typeof(string), typeof(decimal) });
+            if (m3 != null) return ((bool, string))m3.Invoke(_repo, new object[] { nombre, tel, limite })!;
+
+            var m4 = _repo.GetType().GetMethod("CrearCliente", new[] { typeof(string), typeof(string), typeof(decimal), typeof(decimal) });
+            if (m4 != null) return ((bool, string))m4.Invoke(_repo, new object[] { nombre, tel, limite, 0m })!;
+
+            return (false, "No se encontró el método CrearCliente en el repositorio.");
+        }
+
+        private void ActualizarSaldoProveedorEnBd(Proveedor p, decimal nuevoSaldo)
+        {
+            p.SaldoPendiente = nuevoSaldo;
+            var m = _repo.GetType().GetMethod("EstablecerSaldoPendienteProveedor") ?? _repo.GetType().GetMethod("ActualizarSaldoProveedor");
+            if (m != null)
             {
-                ClienteId = cliId,
-                Fecha = DateTime.Now,
-                Folio = folio,
-                Concepto = concepto,
-                Cargo = cargo,
-                Abono = abono,
-                SaldoResultante = saldo
-            });
-            GuardarBitacora();
+                m.Invoke(_repo, new object[] { p.Id, nuevoSaldo });
+                return;
+            }
+            _repo.ActualizarProveedor(p);
+        }
+
+        private void ActualizarSaldoClienteEnBd(Cliente c, decimal nuevoSaldo)
+        {
+            c.SaldoActual = nuevoSaldo;
+            var m = _repo.GetType().GetMethod("EstablecerSaldoCliente") ?? _repo.GetType().GetMethod("ActualizarSaldoCliente");
+            if (m != null)
+            {
+                m.Invoke(_repo, new object[] { c.Id, nuevoSaldo });
+                return;
+            }
+            _repo.ActualizarCliente(c);
+        }
+
+        private void RegistrarSalidaCajaCompatible(int proveedorId, decimal monto, string concepto)
+        {
+            var mRepo = _repo.GetType().GetMethod("RegistrarPagoProveedor");
+            if (mRepo != null)
+            {
+                mRepo.Invoke(_repo, new object[] { proveedorId, monto, concepto });
+                return;
+            }
+
+            var mVentas = _repoVentas.GetType().GetMethod("RegistrarMovimientoCaja") ?? _repoVentas.GetType().GetMethod("RegistrarSalidaEfectivo");
+            if (mVentas != null && mVentas.GetParameters().Length == 2)
+            {
+                mVentas.Invoke(_repoVentas, new object[] { monto, concepto });
+            }
+        }
+
+        private void RegistrarAbonoClienteCompatible(int clienteId, decimal abono, string concepto)
+        {
+            var mRepo = _repo.GetType().GetMethod("RegistrarAbonoCliente");
+            if (mRepo != null)
+            {
+                mRepo.Invoke(_repo, new object[] { clienteId, abono, concepto });
+            }
+        }
+
+        private static void NotificarSincronizacionProveedores()
+        {
+            var m = typeof(SincronizacionPosService).GetMethod("NotificarProveedoresActualizados", BindingFlags.Public | BindingFlags.Static)
+                 ?? typeof(SincronizacionPosService).GetMethod("NotificarVentasTurnoActualizadas", BindingFlags.Public | BindingFlags.Static);
+            m?.Invoke(null, null);
+        }
+
+        private static void SuscribirEventoSincronizacion(string nombreEvento, Action handler)
+        {
+            var ev = typeof(SincronizacionPosService).GetEvent(nombreEvento, BindingFlags.Public | BindingFlags.Static);
+            ev?.AddEventHandler(null, handler);
+        }
+
+        #endregion
+
+        #region Helpers Compactos de UI, Caja y JSON
+
+        private Window CrearVentanaBase(string titulo, double w, double h, string bg, bool redimensionable) => new()
+        {
+            Title = titulo,
+            Width = w,
+            Height = h > 0 ? h : double.NaN,
+            SizeToContent = h > 0 ? SizeToContent.Manual : SizeToContent.Height,
+            ResizeMode = redimensionable ? ResizeMode.CanResize : ResizeMode.NoResize,
+            Background = BrushHex(bg),
+            FontFamily = FontFamily
+        };
+
+        private static Border EnvolverEnCard(UIElement contenido, string hexBorde, double grosor) => new()
+        {
+            Margin = new Thickness(16),
+            Padding = new Thickness(20),
+            Background = Brushes.White,
+            BorderBrush = BrushHex(hexBorde),
+            BorderThickness = new Thickness(grosor),
+            CornerRadius = new CornerRadius(14),
+            Child = contenido
+        };
+
+        private static SolidColorBrush BrushHex(string hex)
+        {
+            var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+            if (b.CanFreeze) b.Freeze();
+            return b;
+        }
+
+        private static TextBlock CrearTexto(string txt, double size, FontWeight weight, string hexColor, Thickness margin = default, bool wrap = false, HorizontalAlignment align = HorizontalAlignment.Left) => new()
+        {
+            Text = txt,
+            FontSize = size,
+            FontWeight = weight,
+            Foreground = BrushHex(hexColor),
+            Margin = margin,
+            TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            HorizontalAlignment = align
+        };
+
+        private static Border CrearBadge(string txt, string hexBg, string hexFg, Thickness margin = default) => new()
+        {
+            Background = BrushHex(hexBg),
+            CornerRadius = new CornerRadius(7),
+            Padding = new Thickness(10, 4, 10, 4),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = margin,
+            Child = CrearTexto(txt, 11.5, FontWeights.Bold, hexFg)
+        };
+
+        private static Grid CrearGridFilas(params GridLength[] alturas)
+        {
+            var g = new Grid();
+            foreach (var h in alturas) g.RowDefinitions.Add(new RowDefinition { Height = h });
+            return g;
+        }
+
+        private static Grid CrearGridColumnas(params GridLength[] anchos)
+        {
+            var g = new Grid();
+            foreach (var w in anchos) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+            return g;
+        }
+
+        private static UIElement Col(UIElement el, int col)
+        {
+            Grid.SetColumn(el, col);
+            return el;
+        }
+
+        private static void AgregarCampoGrid(Grid g, int col, string label, UIElement control)
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(CrearTexto(label, 12, FontWeights.Bold, "#143628", new Thickness(0, 0, 0, 5)));
+            sp.Children.Add(control);
+            Grid.SetColumn(sp, col);
+            g.Children.Add(sp);
+        }
+
+       private decimal ObtenerEfectivoCaja()
+        {
+            try
+            {
+                object? turno = null;
+                foreach (var repoObj in new object[] { _repoVentas, _repo })
+                {
+                    var metodo = repoObj.GetType()
+                        .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                        .FirstOrDefault(m => m.GetParameters().Length == 0 &&
+                                             (m.Name.Contains("Turno", StringComparison.OrdinalIgnoreCase) ||
+                                              m.Name.Contains("Corte", StringComparison.OrdinalIgnoreCase) ||
+                                              m.Name.Contains("Caja", StringComparison.OrdinalIgnoreCase)));
+                    if (metodo != null)
+                    {
+                        var res = metodo.Invoke(repoObj, null);
+                        if (res is decimal dec) return Math.Max(0m, dec);
+                        if (res != null) { turno = res; break; }
+                    }
+                }
+
+                if (turno == null) return 0m;
+
+                decimal directo = LeerProp<decimal>(turno, "EfectivoEnCaja");
+                if (directo > 0m) return directo;
+
+                decimal fondo = LeerProp<decimal>(turno, "FondoInicial") + LeerProp<decimal>(turno, "MontoInicial");
+                decimal ventasEf = LeerProp<decimal>(turno, "VentasEfectivo") + LeerProp<decimal>(turno, "TotalEfectivo");
+                decimal entradas = LeerProp<decimal>(turno, "EntradasEfectivo") + LeerProp<decimal>(turno, "Entradas");
+                decimal salidas = LeerProp<decimal>(turno, "SalidasEfectivo") + LeerProp<decimal>(turno, "Salidas");
+                decimal pagosProv = LeerProp<decimal>(turno, "PagosProveedores");
+
+                return Math.Max(0m, fondo + ventasEf + entradas - salidas - pagosProv);
+            }
+            catch
+            {
+                return 0m;
+            }
+        }
+
+        private static string ObtenerTextoCombo(ComboBox cbo, string def) =>
+            (cbo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? cbo.SelectedItem?.ToString() ?? def;
+
+        private static bool LeerDecimal(string? txt, out decimal val)
+        {
+            val = 0m;
+            if (string.IsNullOrWhiteSpace(txt)) return false;
+            string s = txt.Trim().Replace("$", "").Replace(",", "");
+            return decimal.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out val) || decimal.TryParse(s, NumberStyles.Any, CultureInfo.CurrentCulture, out val);
+        }
+
+        private static T? LeerProp<T>(object obj, string prop)
+        {
+            var p = obj.GetType().GetProperty(prop, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+            object? v = p?.GetValue(obj);
+            if (v == null) return default;
+            try { return (T)Convert.ChangeType(v, Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T), CultureInfo.InvariantCulture); }
+            catch { return default; }
         }
 
         private static DatosBitacoraCuentas CargarBitacora()
         {
             try
             {
-                if (File.Exists(RutaBitacora))
-                    return JsonSerializer.Deserialize<DatosBitacoraCuentas>(File.ReadAllText(RutaBitacora)) ?? new DatosBitacoraCuentas();
+                Directory.CreateDirectory(Path.GetDirectoryName(RutaBitacora)!);
+                return File.Exists(RutaBitacora)
+                    ? JsonSerializer.Deserialize<DatosBitacoraCuentas>(File.ReadAllText(RutaBitacora, Encoding.UTF8), OpcionesJson) ?? new()
+                    : new();
             }
-            catch { }
-            return new DatosBitacoraCuentas();
+            catch { return new(); }
         }
 
         private void GuardarBitacora() => GuardarBitacoraEstatica(_bitacora);
 
-        private static void GuardarBitacoraEstatica(DatosBitacoraCuentas bitacora)
+        private static void GuardarBitacoraEstatica(DatosBitacoraCuentas datos)
         {
             try
             {
-                string? dir = Path.GetDirectoryName(RutaBitacora);
-                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                string json = JsonSerializer.Serialize(bitacora, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(RutaBitacora, json);
+                Directory.CreateDirectory(Path.GetDirectoryName(RutaBitacora)!);
+                File.WriteAllText(RutaBitacora, JsonSerializer.Serialize(datos, OpcionesJson), Encoding.UTF8);
             }
             catch { }
         }
 
-        private void BtnCerrar_Click(object sender, RoutedEventArgs e) => Close();
+        #endregion
 
-        // Modelos de presentación
-        private sealed class ItemProveedorUI : INotifyPropertyChanged
+        #region ViewModels y Persistencia
+
+        public sealed class ItemProveedorUI
         {
             public Proveedor Entidad { get; }
+            public int Id => Entidad.Id;
+            public string Empresa => Entidad.Empresa ?? "";
+            public string Nombre => Entidad.Nombre ?? "";
+            public string Telefono => Entidad.Telefono ?? "";
+            public decimal SaldoPendiente => Entidad.SaldoPendiente;
             public bool Activo { get; }
             public int TicketsPendientesCount { get; }
+            public List<DayOfWeek> DiasVisita { get; }
+            public int PlazoDias { get; }
+            public string GiroTexto { get; }
 
-            public ItemProveedorUI(Proveedor entidad, bool activo, int ticketsPendientesCount)
-            {
-                Entidad = entidad;
-                Activo = activo;
-                TicketsPendientesCount = ticketsPendientesCount;
-            }
-
-            public int Id => Entidad.Id;
-            public string Empresa => Entidad.Empresa;
-            public string Nombre => Entidad.Nombre;
-            public string Telefono => Entidad.Telefono;
+            public bool TieneSaldoPendiente => SaldoPendiente > 0m;
             public string ContactoTexto => string.IsNullOrWhiteSpace(Nombre) ? "Sin contacto" : Nombre;
-            public string TelefonoTexto => string.IsNullOrWhiteSpace(Telefono) ? "N/D" : Telefono;
-            public decimal SaldoPendiente => Entidad.SaldoPendiente;
-
-            public string ResumenTicketsTexto => TicketsPendientesCount == 0
-                ? "Sin tickets pendientes"
-                : $"{TicketsPendientesCount} ticket(s) pendiente(s) de pago";
-
+            public string TelefonoTexto => string.IsNullOrWhiteSpace(Telefono) ? "Sin teléfono" : Telefono;
+            public string PlazoCreditoTexto => PlazoDias <= 0 ? "Contado (0 días)" : $"{PlazoDias} días de crédito";
+            public string BadgePlazoFondo => PlazoDias > 0 ? "#FDE6C4" : "#DCEBF3";
+            public string BadgePlazoTextoColor => PlazoDias > 0 ? "#9C4E00" : "#1D5B79";
+            public string ResumenTicketsTexto => TicketsPendientesCount == 0 ? "Sin tickets" : $"{TicketsPendientesCount} {(TicketsPendientesCount == 1 ? "ticket" : "tickets")}";
             public string TextoEstatus => Activo ? "Activo" : "Baja";
+            public string ColorEstatus => Activo ? "#166D3B" : "#A32B2B";
+            public string FondoEstatus => Activo ? "#DCE6DE" : "#FAD9D9";
             public string TextoBotonAltaBaja => Activo ? "Baja" : "Alta";
-            public Brush FondoEstatus => new SolidColorBrush((Color)ColorConverter.ConvertFromString(Activo ? "#D6F2E1" : "#FAD9D9"));
-            public Brush ColorEstatus => new SolidColorBrush((Color)ColorConverter.ConvertFromString(Activo ? "#166D3B" : "#A32B2B"));
+            public string BordeTarjetaColor => TieneSaldoPendiente ? "#E5A3A3" : "#CEDCD0";
+            public Thickness GrosorBordeTarjeta => TieneSaldoPendiente ? new Thickness(1.5) : new Thickness(1);
+            public bool VisitaHoy => DiasVisita.Contains(DateTime.Now.DayOfWeek);
+            public string BadgeVisitaFondo => VisitaHoy ? "#1D5B79" : (DiasVisita.Count > 0 ? "#DCEBF3" : "#F1F5F1");
+            public string BadgeVisitaTextoColor => VisitaHoy ? "#FFFFFF" : (DiasVisita.Count > 0 ? "#1D5B79" : "#6A8277");
+            public string DiasVisitaTexto => DiasVisita.Count == 0 ? "Sin días asignados" : string.Join(", ", DiasVisita.Distinct().OrderBy(d => d == DayOfWeek.Sunday ? 7 : (int)d).Select(d => d switch
+            {
+                DayOfWeek.Monday => "Lun", DayOfWeek.Tuesday => "Mar", DayOfWeek.Wednesday => "Mié",
+                DayOfWeek.Thursday => "Jue", DayOfWeek.Friday => "Vie", DayOfWeek.Saturday => "Sáb", _ => "Dom"
+            }));
 
-            public bool TieneSaldo => SaldoPendiente > 0m && SaldoPendiente < 2000m;
-            public bool SaldoAlto => SaldoPendiente >= 2000m;
-
-            public void NotificarCambios() => OnPropertyChanged(string.Empty);
-            public event PropertyChangedEventHandler? PropertyChanged;
-            private void OnPropertyChanged([CallerMemberName] string? prop = null) =>
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(prop));
+            public ItemProveedorUI(Proveedor e, bool activo, int ticketsCount, List<DayOfWeek> dias, int plazo, string giro)
+            { Entidad = e; Activo = activo; TicketsPendientesCount = ticketsCount; DiasVisita = dias; PlazoDias = plazo; GiroTexto = giro; }
         }
 
-        private sealed class ItemClienteUI : INotifyPropertyChanged
+        public sealed class ItemClienteUI
         {
             public Cliente Entidad { get; }
-            public bool Activo { get; }
-            public int TicketsPendientesCount { get; }
-
-            public ItemClienteUI(Cliente entidad, bool activo, int ticketsPendientesCount)
-            {
-                Entidad = entidad;
-                Activo = activo;
-                TicketsPendientesCount = ticketsPendientesCount;
-            }
-
             public int Id => Entidad.Id;
-            public string Nombre => Entidad.Nombre;
-            public string Telefono => Entidad.Telefono;
-            public string TelefonoTexto => string.IsNullOrWhiteSpace(Telefono) ? "N/D" : Telefono;
+            public string Nombre => Entidad.Nombre ?? "";
+            public string Telefono => Entidad.Telefono ?? "";
             public decimal LimiteCredito => Entidad.LimiteCredito;
             public decimal SaldoActual => Entidad.SaldoActual;
-            public decimal CreditoDisponible => Math.Max(0m, LimiteCredito - SaldoActual);
+            public bool Activo { get; }
+            public int TicketsPendientesCount { get; }
+            public int MaxDiasAtraso { get; }
+            public int DiasPlazoCredito { get; }
+            public bool EnLapsoPerdido { get; }
 
-            public string ResumenTicketsPendientesTexto => TicketsPendientesCount == 0
-                ? "Al corriente"
-                : $"{TicketsPendientesCount} ticket(s) fiado(s) pendiente(s)";
-
-            public string TextoEstatus => Activo ? "Activo" : "Baja";
+            public bool TieneDeuda => SaldoActual > 0m;
+            public string TelefonoTexto => string.IsNullOrWhiteSpace(Telefono) ? "Sin teléfono" : Telefono;
+            public string ResumenTicketsPendientesTexto => TicketsPendientesCount == 0 ? "Sin tickets pendientes" : (EnLapsoPerdido ? $"{TicketsPendientesCount} tickets • Lapso perdido ({MaxDiasAtraso} d)" : $"{TicketsPendientesCount} tickets pendientes");
+            public string BordeTarjetaColor => EnLapsoPerdido ? "#E07A22" : (TieneDeuda ? "#E5A3A3" : "#CEDCD0");
+            public Thickness GrosorBordeTarjeta => (EnLapsoPerdido || TieneDeuda) ? new Thickness(1.5) : new Thickness(1);
+            public string TextoEstatus => !Activo ? "Baja" : (EnLapsoPerdido ? "Lapso Perdido" : "Activo");
+            public string ColorEstatus => !Activo ? "#A32B2B" : (EnLapsoPerdido ? "#9C4E00" : "#166D3B");
+            public string FondoEstatus => !Activo ? "#FAD9D9" : (EnLapsoPerdido ? "#FDE6C4" : "#DCE6DE");
             public string TextoBotonAltaBaja => Activo ? "Baja" : "Alta";
-            public Brush FondoEstatus => new SolidColorBrush((Color)ColorConverter.ConvertFromString(Activo ? "#D6F2E1" : "#FAD9D9"));
-            public Brush ColorEstatus => new SolidColorBrush((Color)ColorConverter.ConvertFromString(Activo ? "#166D3B" : "#A32B2B"));
 
-            public bool Supera80Porciento => SaldoActual > 0m && LimiteCredito > 0m && SaldoActual > (LimiteCredito * 0.80m);
-            public bool TieneDeuda => SaldoActual > 0m && !Supera80Porciento;
-
-            public void NotificarCambios() => OnPropertyChanged(string.Empty);
-            public event PropertyChangedEventHandler? PropertyChanged;
-            private void OnPropertyChanged([CallerMemberName] string? prop = null) =>
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(prop));
+            public ItemClienteUI(Cliente e, bool activo, int ticketsCount, int maxDias, int plazo, bool lapso)
+            { Entidad = e; Activo = activo; TicketsPendientesCount = ticketsCount; MaxDiasAtraso = maxDias; DiasPlazoCredito = plazo; EnLapsoPerdido = lapso; }
         }
 
-        private sealed class TicketClienteSelectorItem
-        {
-            public TicketFiadoCliente Ticket { get; }
-            public TicketClienteSelectorItem(TicketFiadoCliente ticket) => Ticket = ticket;
-
-            public string TextoSelector =>
-                $"{Ticket.Folio}  •  {Ticket.Fecha:dd/MM/yyyy HH:mm}  •  Saldo: {Ticket.SaldoPendiente:C2}";
-        }
-
-        private sealed class ItemDeudaEnvaseUI
+        public sealed class ItemDeudaEnvaseUI
         {
             public DeudaEnvaseClienteRegistro Registro { get; }
-            public ItemDeudaEnvaseUI(DeudaEnvaseClienteRegistro registro) => Registro = registro;
-
             public string EnvaseNombre => Registro.EnvaseNombre;
             public string ClienteNombre => Registro.ClienteNombre;
             public string Descripcion => Registro.Descripcion;
+            public string FolioTicket => Registro.FolioTicket;
+            public DateTime Fecha => Registro.Fecha;
             public decimal PrecioDeposito => Registro.PrecioDeposito;
-            public decimal CantidadDebida => Registro.CantidadDebida;
-            public string CantidadDebidaTexto => $"{CantidadDebida:0.##} pzas";
-            public decimal ValorAcumulado => CantidadDebida * PrecioDeposito;
-            public string FechaFolioTexto => $"{Registro.FolioTicket} • {Registro.Fecha:dd/MM/yyyy HH:mm}";
+            public decimal PiezasPendientes => Registro.PiezasPendientes;
+            public decimal ValorAcumulado => Registro.ValorAcumulado;
+            public bool TienePendiente => Registro.TienePendiente;
+            public string FechaFolioTexto => $"{FolioTicket} • {Fecha:dd/MM/yyyy}";
+            public string CantidadDebidaTexto => TienePendiente ? $"{PiezasPendientes:0.##} pzas pendientes" : "0 pzas (Devuelto)";
+            public string BordeTarjetaColor => TienePendiente ? "#E5A3A3" : "#CEDCD0";
+            public Thickness GrosorBordeTarjeta => TienePendiente ? new Thickness(1.5) : new Thickness(1);
+            public string TextoEstadoBadge => TienePendiente ? "Pendiente" : "Liquidado";
+            public string FondoEstadoBadge => TienePendiente ? "#FAD9D9" : "#DCE6DE";
+            public string ColorEstadoBadge => TienePendiente ? "#A32B2B" : "#166D3B";
+
+            public ItemDeudaEnvaseUI(DeudaEnvaseClienteRegistro r) => Registro = r;
         }
 
-        // Clases de persistencia en bitacora_cuentas_envases.json
-        private sealed class DatosBitacoraCuentas
+        public sealed class DatosBitacoraCuentas
         {
-            public int SiguienteFolioPago { get; set; } = 1;
-            public int SiguienteFolioCargoCliente { get; set; } = 1;
-            public int SiguienteFolioAbonoCliente { get; set; } = 1;
             public int SiguienteIdCompraProv { get; set; } = 1;
-            public int SiguienteIdTicketCliente { get; set; } = 1;
+            public int SiguienteIdVentaCliente { get; set; } = 1;
             public int SiguienteIdDeudaEnvase { get; set; } = 1;
+            public int SiguienteIdMovimientoEnvase { get; set; } = 1;
 
             public HashSet<int> ProveedoresDadosDeBajaIds { get; set; } = new();
             public HashSet<int> ClientesDadosDeBajaIds { get; set; } = new();
+            public Dictionary<int, List<DayOfWeek>> DiasVisitaPorProveedorId { get; set; } = new();
+            public Dictionary<int, int> PlazoDiasPorProveedorId { get; set; } = new();
+            public Dictionary<int, string> GiroPorProveedorId { get; set; } = new();
+            public Dictionary<int, int> PlazoDiasPorClienteId { get; set; } = new();
 
             public List<CompraProveedorTicket> ComprasProveedores { get; set; } = new();
-            public List<TicketFiadoCliente> TicketsFiadosClientes { get; set; } = new();
+            public List<VentaFiadaClienteTicket> VentasFiadasClientes { get; set; } = new();
             public List<DeudaEnvaseClienteRegistro> DeudasEnvasesClientes { get; set; } = new();
-
-            public List<RegistroCuentaMov> MovimientosProveedores { get; set; } = new();
-            public List<RegistroCuentaMov> MovimientosClientes { get; set; } = new();
-            public Dictionary<int, decimal> StockVaciosPorCatalogoId { get; set; } = new();
-            public List<RegistroEnvaseMov> MovimientosEnvases { get; set; } = new();
         }
 
-        private sealed class CompraProveedorTicket
+        public sealed class CompraProveedorTicket
         {
             public int Id { get; set; }
             public int ProveedorId { get; set; }
-            public string FolioTicket { get; set; } = string.Empty;
+            public string FolioTicket { get; set; } = "";
             public DateTime Fecha { get; set; }
-            public string Concepto { get; set; } = string.Empty;
+            public string Concepto { get; set; } = "";
             public decimal Total { get; set; }
             public decimal Abonado { get; set; }
-            public decimal SaldoPendiente => Math.Max(0m, Total - Abonado);
+            public int DiasPlazo { get; set; }
+            public DateTime? FechaVencimiento { get; set; }
+            public DateTime? FechaLiquidacion { get; set; }
+            [JsonIgnore] public decimal SaldoPendiente => Math.Max(0m, Total - Abonado);
+            [JsonIgnore] public bool EsAPlazos => DiasPlazo > 0 || FechaVencimiento.HasValue;
         }
 
-        private sealed class TicketFiadoCliente
+        public sealed class VentaFiadaClienteTicket
         {
             public int Id { get; set; }
             public int ClienteId { get; set; }
-            public string Folio { get; set; } = string.Empty;
-            public DateTime Fecha { get; set; }
-            public string Concepto { get; set; } = string.Empty;
+            public string FolioTicket { get; set; } = "";
+            public DateTime FechaCompra { get; set; }
+            public DateTime? FechaPagoFinal { get; set; }
+            public string Concepto { get; set; } = "";
             public decimal Total { get; set; }
             public decimal Abonado { get; set; }
-            public decimal SaldoPendiente => Math.Max(0m, Total - Abonado);
+            public int DiasPlazo { get; set; }
+            [JsonIgnore] public decimal SaldoPendiente => Math.Max(0m, Total - Abonado);
         }
 
-private sealed class DeudaEnvaseClienteRegistro
+        public sealed class DeudaEnvaseClienteRegistro
         {
             public int Id { get; set; }
             public int ClienteId { get; set; }
-            public string ClienteNombre { get; set; } = string.Empty;
+            public string ClienteNombre { get; set; } = "";
             public int? CatalogoEnvaseId { get; set; }
             public int ProductoIdBd { get; set; }
-            public string EnvaseNombre { get; set; } = string.Empty;
-            public string Descripcion { get; set; } = string.Empty;
+            public string EnvaseNombre { get; set; } = "";
+            public string Descripcion { get; set; } = "";
             public decimal PrecioDeposito { get; set; }
             public decimal CantidadDebida { get; set; }
-            public string FolioTicket { get; set; } = string.Empty;
+            public decimal CantidadDevuelta { get; set; }
+            public decimal AbonadoEfectivo { get; set; }
+            public string FolioTicket { get; set; } = "";
             public DateTime Fecha { get; set; }
-
-            [System.Text.Json.Serialization.JsonIgnore]
-            public decimal ValorAcumulado => CantidadDebida * PrecioDeposito;
+            public bool Activo { get; set; } = true;
+            public bool EstaDadoDeBaja { get; set; }
+            public List<MovimientoEnvaseRegistro> Movimientos { get; set; } = new();
+            [JsonIgnore] public decimal PiezasPendientes => Math.Max(0m, CantidadDebida - CantidadDevuelta);
+            [JsonIgnore] public decimal ValorAcumulado => Math.Max(0m, Math.Round((PiezasPendientes * PrecioDeposito) - AbonadoEfectivo, 2));
+            [JsonIgnore] public bool TienePendiente => PiezasPendientes > 0m && ValorAcumulado > 0m;
         }
 
-        private sealed class RegistroCuentaMov
+        public sealed class MovimientoEnvaseRegistro
         {
-            public int ProveedorId { get; set; }
-            public int ClienteId { get; set; }
+            public int Id { get; set; }
             public DateTime Fecha { get; set; }
-            public string Folio { get; set; } = string.Empty;
-            public string Concepto { get; set; } = string.Empty;
-            public decimal Cargo { get; set; }
-            public decimal Abono { get; set; }
-            public decimal SaldoResultante { get; set; }
-            public string FechaTexto => Fecha.ToString("dd/MM/yyyy HH:mm");
+            public string TipoMovimiento { get; set; } = "";
+            public decimal PiezasAfectadas { get; set; }
+            public decimal MontoAfectado { get; set; }
+            public string Nota { get; set; } = "";
         }
 
-        private sealed class RegistroEnvaseMov
-        {
-            public DateTime Fecha { get; set; }
-            public string Envase { get; set; } = string.Empty;
-            public string Tipo { get; set; } = string.Empty;
-            public decimal Cantidad { get; set; }
-            public decimal ReembolsoEfectivo { get; set; }
-            public string Motivo { get; set; } = string.Empty;
-        }
+        #endregion
     }
 }
